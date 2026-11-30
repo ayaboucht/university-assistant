@@ -1,13 +1,14 @@
 import Image from "next/image";
 
+import { ConversationList } from "@/components/chat/conversation-list";
 import { NavLink } from "@/components/nav-link";
+import { logout } from "@/lib/auth-actions";
 import {
   displayName,
   initials,
   ROLE_LABELS,
   type Session,
 } from "@/lib/auth-shared";
-import { logout } from "@/lib/auth-actions";
 
 interface SidebarProps {
   session: Session;
@@ -23,7 +24,7 @@ export function Sidebar({ session }: SidebarProps) {
         alt="École Marocaine des Sciences de l’Ingénieur"
         width={170}
         height={50}
-        className="mb-8 h-12 w-auto self-start"
+        className="mb-6 h-12 w-auto self-start"
         priority
       />
 
@@ -34,7 +35,9 @@ export function Sidebar({ session }: SidebarProps) {
         )}
       </nav>
 
-      <div className="mt-auto">
+      <ConversationList />
+
+      <div className="mt-4">
         <div className="mb-3 flex items-center gap-3 rounded-2xl border border-white/20 bg-white/10 p-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-bold text-emsi">
             {initials(name)}
