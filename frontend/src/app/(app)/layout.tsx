@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { AppShell } from "@/components/app-shell";
 import { ChatProvider } from "@/components/chat/chat-provider";
 import { Sidebar } from "@/components/sidebar";
 import { getSession } from "@/lib/session";
@@ -16,10 +17,9 @@ export default async function AppLayout({
 
   return (
     <ChatProvider>
-      <div className="flex min-h-screen">
-        <Sidebar session={session} />
-        <main className="min-w-0 flex-1">{children}</main>
-      </div>
+      <AppShell session={session} sidebar={<Sidebar session={session} />}>
+        {children}
+      </AppShell>
     </ChatProvider>
   );
 }

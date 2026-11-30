@@ -18,7 +18,7 @@ export function Sidebar({ session }: SidebarProps) {
   const name = displayName(session.email);
 
   return (
-    <aside className="sticky top-0 flex h-screen w-72 shrink-0 flex-col bg-linear-to-b from-emsi to-emsi-dark p-4 text-white">
+    <aside className="flex h-full w-full flex-col bg-linear-to-b from-emsi to-emsi-dark p-4 text-white">
       <Image
         src="/images/emsi_logo.png"
         alt="École Marocaine des Sciences de l’Ingénieur"

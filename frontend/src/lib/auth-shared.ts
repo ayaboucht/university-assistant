@@ -12,6 +12,21 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: "Administrateur",
 };
 
+export const ROLE_PERMISSIONS: Record<Role, string[]> = {
+  student: [
+    "Poser des questions à l’assistant",
+    "Consulter les sources des réponses",
+    "Retrouver et supprimer tes conversations",
+  ],
+  admin: [
+    "Poser des questions à l’assistant",
+    "Consulter les sources des réponses",
+    "Retrouver et supprimer tes conversations",
+    "Importer et gérer les documents du corpus",
+    "Suivre l’état d’indexation des documents",
+  ],
+};
+
 export function isRole(value: unknown): value is Role {
   return value === "student" || value === "admin";
 }

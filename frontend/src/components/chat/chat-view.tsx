@@ -49,7 +49,7 @@ export function ChatView({ firstName }: { firstName: string }) {
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-[calc(100vh-3.5rem)] flex-col">
       <div className="flex-1 overflow-y-auto">
         {!messages || messages.length === 0 ? (
           <WelcomeScreen firstName={firstName} />

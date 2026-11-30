@@ -21,14 +21,24 @@ export interface MockAnswer {
   sources: Source[];
 }
 
+interface StreamOptions {
+  stream: boolean;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function streamMockAnswer(
   onProgress: (partialText: string) => void,
+  options: StreamOptions = { stream: true },
 ): Promise<MockAnswer> {
   await sleep(THINKING_DELAY_MS);
+
+  if (!options.stream) {
+    onProgress(MOCK_ANSWER);
+    return { text: MOCK_ANSWER, sources: MOCK_SOURCES };
+  }
 
   let partial = "";
   for (const word of MOCK_ANSWER.split(" ")) {

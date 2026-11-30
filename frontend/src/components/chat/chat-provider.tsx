@@ -10,6 +10,7 @@ import {
 
 import type { ChatMessage, Conversation } from "@/lib/chat-types";
 import { streamMockAnswer } from "@/lib/mock-chat";
+import { getSettings } from "@/lib/settings";
 
 const TITLE_MAX_LENGTH = 40;
 
@@ -20,6 +21,7 @@ interface ChatContextValue {
   startNewConversation: () => void;
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
+  clearConversations: () => void;
   sendMessage: (text: string) => Promise<void>;
 }
 
@@ -116,8 +118,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setIsStreaming(true);
 
       try {
-        const answer = await streamMockAnswer((partialText) =>
-          updateMessage(conversationId, assistantId, { content: partialText }),
+        const answer = await streamMockAnswer(
+          (partialText) =>
+            updateMessage(conversationId, assistantId, {
+              content: partialText,
+            }),
+          { stream: getSettings().streamAnswers },
         );
         updateMessage(conversationId, assistantId, {
           content: answer.text,
@@ -140,6 +146,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [activeId],
   );
 
+  const clearConversations = useCallback(() => {
+    setConversations([]);
+    setActiveId(null);
+  }, []);
+
   const value: ChatContextValue = {
     conversations,
     activeConversation,
@@ -147,6 +158,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     startNewConversation: () => setActiveId(null),
     selectConversation: setActiveId,
     deleteConversation,
+    clearConversations,
     sendMessage,
   };
 
