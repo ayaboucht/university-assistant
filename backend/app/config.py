@@ -18,3 +18,4 @@ class Settings(BaseSettings):
 
     env: str = "prod"
     app_name: str = "Assistant IA EMSI"
+    database_url: str | None = None
