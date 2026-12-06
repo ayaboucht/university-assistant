@@ -109,6 +109,7 @@ def test_dev_login_and_me(
     me = client.get(ME_PATH, headers=bearer_header(access_token))
 
     assert me.status_code == HTTPStatus.OK
+    assert me.headers["Content-Type"] == "application/json; charset=utf-8"
     assert me.json() == {
         "id": str(user.id),
         "email": user.email,
