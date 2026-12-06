@@ -1,10 +1,14 @@
+import type { components } from "@/lib/api-schema";
+
 export const SESSION_COOKIE = "session";
 
-export type Role = "student" | "admin";
+export type Role = components["schemas"]["UserRole"];
 
 export interface Session {
   email: string;
   role: Role;
+  name?: string | null;
+  firstName?: string | null;
 }
 
 export const ROLE_LABELS: Record<Role, string> = {

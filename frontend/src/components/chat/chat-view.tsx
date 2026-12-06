@@ -9,16 +9,42 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { BackendChatView } from "@/components/chat/backend-chat-view";
 import { useChat } from "@/components/chat/chat-provider";
 import { MessageItem } from "@/components/chat/message-item";
 import { WelcomeScreen } from "@/components/chat/welcome-screen";
+import type { Conversation } from "@/lib/chat-types";
 
 const DISCLAIMER =
   "L’assistant peut se tromper. " +
   "Vérifie les informations importantes dans les documents officiels.";
 
 export function ChatView({ firstName }: { firstName: string }) {
-  const { activeConversation, isStreaming, sendMessage } = useChat();
+  const chat = useChat();
+  if (chat.mode === "backend") {
+    return <BackendChatView firstName={firstName} chat={chat} />;
+  }
+  return (
+    <MockChatView
+      firstName={firstName}
+      activeConversation={chat.activeConversation}
+      isStreaming={chat.isStreaming}
+      sendMessage={chat.sendMessage}
+    />
+  );
+}
+
+function MockChatView({
+  firstName,
+  activeConversation,
+  isStreaming,
+  sendMessage,
+}: {
+  firstName: string;
+  activeConversation: Conversation | null;
+  isStreaming: boolean;
+  sendMessage: (text: string) => Promise<void>;
+}) {
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const messages = activeConversation?.messages;
@@ -52,7 +78,7 @@ export function ChatView({ firstName }: { firstName: string }) {
     <div className="flex h-[calc(100vh-3.5rem)] flex-col">
       <div className="flex-1 overflow-y-auto">
         {!messages || messages.length === 0 ? (
-          <WelcomeScreen firstName={firstName} />
+          <WelcomeScreen firstName={firstName} isStreaming={isStreaming} sendMessage={sendMessage} />
         ) : (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8">
             {messages.map((message) => (

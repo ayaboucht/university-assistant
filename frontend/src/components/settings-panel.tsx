@@ -62,11 +62,13 @@ function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
 
 export function SettingsPanel() {
   const settings = useSettings();
-  const { conversations, clearConversations } = useChat();
+  const chat = useChat();
+  const { conversations, clearConversations } = chat;
+  const busy = chat.mode === "backend" && chat.isBusy;
   const [isConfirming, setIsConfirming] = useState(false);
 
   function handleClear() {
-    clearConversations();
+    void clearConversations();
     setIsConfirming(false);
   }
 
@@ -121,6 +123,9 @@ export function SettingsPanel() {
       </SettingsCard>
 
       <SettingsCard title="Données">
+        {chat.mode === "backend" && chat.error && (
+          <p role="alert" className="py-3 text-sm text-red-700">{chat.error}</p>
+        )}
         <div className="flex items-center justify-between gap-4 py-4">
           <div>
             <p className="font-semibold">Effacer mes conversations</p>
@@ -142,6 +147,7 @@ export function SettingsPanel() {
               <button
                 type="button"
                 onClick={handleClear}
+                disabled={busy}
                 className="rounded-xl bg-red-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-red-700"
               >
                 Confirmer
@@ -150,7 +156,7 @@ export function SettingsPanel() {
           ) : (
             <button
               type="button"
-              disabled={conversations.length === 0}
+              disabled={busy || conversations.length === 0}
               onClick={() => setIsConfirming(true)}
               className="flex shrink-0 items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
             >

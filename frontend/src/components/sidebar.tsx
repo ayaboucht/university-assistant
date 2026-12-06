@@ -15,7 +15,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ session }: SidebarProps) {
-  const name = displayName(session.email);
+  const name = session.name ?? displayName(session.email);
 
   return (
     <aside className="flex h-full w-full flex-col bg-linear-to-b from-emsi to-emsi-dark p-4 text-white">

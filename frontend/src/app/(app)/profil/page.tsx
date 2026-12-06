@@ -7,6 +7,7 @@ import {
   ROLE_LABELS,
   ROLE_PERMISSIONS,
 } from "@/lib/auth-shared";
+import { devLoginEnabled } from "@/lib/backend-config";
 import { getSession } from "@/lib/session";
 
 export default async function ProfilePage() {
@@ -15,8 +16,8 @@ export default async function ProfilePage() {
     redirect("/login");
   }
 
-  const name = displayName(session.email);
-  const isDevLogin = process.env.DEV_LOGIN === "true";
+  const name = session.name ?? displayName(session.email);
+  const isDevLogin = devLoginEnabled();
   const connection = isDevLogin
     ? "Connexion de test (développement)"
     : "Compte Microsoft EMSI";
@@ -43,7 +44,7 @@ export default async function ProfilePage() {
             <div className="rounded-2xl bg-gray-50 p-4">
               <dt className="flex items-center gap-2 text-sm text-muted">
                 <Mail size={16} />
-                Adresse académique
+                Adresse e-mail
               </dt>
               <dd className="mt-1 font-semibold break-all">{session.email}</dd>
             </div>
@@ -56,10 +57,6 @@ export default async function ProfilePage() {
             </div>
           </dl>
 
-          <p className="mt-4 text-sm text-muted">
-            Ces informations viennent de ton compte EMSI et ne sont pas
-            modifiables ici.
-          </p>
         </div>
       </section>
 

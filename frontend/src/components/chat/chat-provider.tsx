@@ -8,22 +8,38 @@ import {
   type ReactNode,
 } from "react";
 
-import type { ChatMessage, Conversation } from "@/lib/chat-types";
+import { useBackendChat } from "@/components/chat/use-backend-chat";
+import type { ChatMessage, Conversation, ConversationSummary } from "@/lib/chat-types";
 import { streamMockAnswer } from "@/lib/mock-chat";
 import { getSettings } from "@/lib/settings";
 
 const TITLE_MAX_LENGTH = 40;
 
-interface ChatContextValue {
-  conversations: Conversation[];
+interface ChatHistory {
+  conversations: ConversationSummary[];
   activeConversation: Conversation | null;
-  isStreaming: boolean;
   startNewConversation: () => void;
-  selectConversation: (id: string) => void;
-  deleteConversation: (id: string) => void;
-  clearConversations: () => void;
+  selectConversation: (id: string) => void | Promise<void>;
+  deleteConversation: (id: string) => void | Promise<void>;
+  clearConversations: () => void | Promise<void>;
+}
+
+interface MockChatContext extends ChatHistory {
+  mode: "mock";
+  isStreaming: boolean;
   sendMessage: (text: string) => Promise<void>;
 }
+
+export interface BackendChatContext extends ChatHistory {
+  mode: "backend";
+  isLoading: boolean;
+  isBusy: boolean;
+  error: string | null;
+  reloadHistory: () => void;
+  createConversation: (title: string) => Promise<boolean>;
+}
+
+type ChatContextValue = MockChatContext | BackendChatContext;
 
 const ChatContext = createContext<ChatContextValue | null>(null);
 
@@ -35,7 +51,7 @@ function makeTitle(text: string): string {
   return `${title.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`;
 }
 
-export function ChatProvider({ children }: { children: ReactNode }) {
+function MockChatProvider({ children }: { children: ReactNode }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -151,7 +167,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setActiveId(null);
   }, []);
 
-  const value: ChatContextValue = {
+  const value: MockChatContext = {
+    mode: "mock",
     conversations,
     activeConversation,
     isStreaming,
@@ -163,6 +180,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+}
+
+function BackendChatProvider({ children }: { children: ReactNode }) {
+  return <ChatContext.Provider value={useBackendChat()}>{children}</ChatContext.Provider>;
+}
+
+export function ChatProvider({
+  children,
+  mockMode,
+}: {
+  children: ReactNode;
+  mockMode: boolean;
+}) {
+  return mockMode ? (
+    <MockChatProvider>{children}</MockChatProvider>
+  ) : (
+    <BackendChatProvider>{children}</BackendChatProvider>
+  );
 }
 
 export function useChat(): ChatContextValue {

@@ -14,7 +14,7 @@ const ITEM_STYLE =
 export function UserMenu({ session }: { session: Session }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const name = displayName(session.email);
+  const name = session.name ?? displayName(session.email);
 
   useEffect(() => {
     if (!isOpen) {

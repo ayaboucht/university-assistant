@@ -27,9 +27,10 @@ function SourcesPanel({ sources }: { sources: Source[] }) {
       </summary>
       <ul className="mt-2 space-y-2">
         {sources.map((source) => (
-          <li key={`${source.document}-${source.page}`}>
+          <li key={`${source.document_id}-${source.page}-${source.excerpt}`}>
             <p className="font-semibold">
-              {source.document}, page {source.page}
+              {source.document_name}
+              {source.page !== null && `, page ${source.page}`}
             </p>
             <p className="text-muted">{source.excerpt}</p>
           </li>

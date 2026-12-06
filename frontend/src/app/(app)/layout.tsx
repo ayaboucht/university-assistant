@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { ChatProvider } from "@/components/chat/chat-provider";
 import { Sidebar } from "@/components/sidebar";
+import { mockBackendEnabled } from "@/lib/backend-config";
 import { getSession } from "@/lib/session";
 
 export default async function AppLayout({
@@ -16,7 +17,7 @@ export default async function AppLayout({
   }
 
   return (
-    <ChatProvider>
+    <ChatProvider mockMode={mockBackendEnabled()}>
       <AppShell session={session} sidebar={<Sidebar session={session} />}>
         {children}
       </AppShell>

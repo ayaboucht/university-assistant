@@ -9,8 +9,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { useChat } from "@/components/chat/chat-provider";
-
 interface Suggestion {
   icon: LucideIcon;
   title: string;
@@ -41,8 +39,15 @@ const SUGGESTIONS: Suggestion[] = [
   },
 ];
 
-export function WelcomeScreen({ firstName }: { firstName: string }) {
-  const { sendMessage, isStreaming } = useChat();
+export function WelcomeScreen({
+  firstName,
+  isStreaming,
+  sendMessage,
+}: {
+  firstName: string;
+  isStreaming: boolean;
+  sendMessage: (text: string) => Promise<void>;
+}) {
   const greeting = firstName ? `Bonjour ${firstName}` : "Bonjour";
 
   return (
