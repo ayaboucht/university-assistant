@@ -24,3 +24,4 @@ class Settings(BaseSettings):
     database_url: str | None = None
     jwt_secret: SecretStr | None = None
     jwt_expire_minutes: int = Field(default=DEFAULT_JWT_EXPIRE_MINUTES, gt=0)
+    upload_dir: Path = Path("uploads")
