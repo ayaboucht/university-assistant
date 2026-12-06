@@ -3,6 +3,7 @@
 from hashlib import sha256
 from http import HTTPStatus
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -118,6 +119,27 @@ def test_duplicate_upload_does_not_create_a_second_file(
     assert duplicate.json()["code"] == "DOCUMENT_DUPLICATE"
     assert len(list(settings.upload_dir.iterdir())) == 1
     assert client.get(DOCUMENTS_PATH, headers=admin_headers).json() == [created.json()]
+
+
+def test_failed_storage_can_be_retried(
+    client: TestClient, admin_headers: dict[str, str], settings: Settings
+) -> None:
+    """Vérifie l’annulation de l’import et la reprise après une erreur de stockage."""
+    with patch(
+        "app.uploads.StagedUpload.store", side_effect=OSError("Disque indisponible")
+    ):
+        failure = client.post(DOCUMENTS_PATH, headers=admin_headers, files=PDF_UPLOAD)
+
+    assert failure.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert failure.json() == {
+        "detail": "Le stockage des documents est indisponible.",
+        "code": "DOCUMENT_STORAGE_UNAVAILABLE",
+    }
+    assert not list(settings.upload_dir.iterdir())
+    assert client.get(DOCUMENTS_PATH, headers=admin_headers).json() == []
+    retry = client.post(DOCUMENTS_PATH, headers=admin_headers, files=PDF_UPLOAD)
+    assert retry.status_code == HTTPStatus.CREATED
+    assert len(list(settings.upload_dir.iterdir())) == 1
 
 
 @pytest.mark.parametrize(

@@ -127,6 +127,7 @@ def test_dev_login_is_unavailable_outside_dev() -> None:
         response = client.post(LOGIN_PATH, json={"role": UserRole.ADMIN.value})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
+    assert response.json()["code"] == "NOT_FOUND"
     assert LOGIN_PATH not in app.openapi()["paths"]
 
 
