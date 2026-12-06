@@ -24,7 +24,7 @@ export async function fetchBackend(
       ...init,
       headers,
       cache: "no-store",
-      redirect: "error",
+      redirect: init.redirect ?? "error",
       signal: init.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {

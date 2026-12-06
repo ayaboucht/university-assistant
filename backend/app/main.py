@@ -26,6 +26,7 @@ from .errors import (
     unexpected_error_handler,
     validation_error_handler,
 )
+from .microsoft import router as microsoft_router
 from .responses import Utf8JsonResponse
 
 DATABASE_TIMEOUT_SECONDS = 3
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.add_exception_handler(Exception, unexpected_error_handler)
     application.include_router(router)
+    application.include_router(microsoft_router)
     application.include_router(conversations_router)
     application.include_router(documents_router)
     if config.env == DEVELOPMENT_ENV:

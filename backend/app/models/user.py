@@ -28,7 +28,7 @@ class User(Base):
         enum_column(UserRole, "user_role"), server_default=UserRole.STUDENT.value
     )
     is_active: Mapped[bool] = mapped_column(server_default=true())
-    microsoft_oid: Mapped[str | None] = mapped_column(Text)
+    microsoft_oid: Mapped[str | None] = mapped_column(Text, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

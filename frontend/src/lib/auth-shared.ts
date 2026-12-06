@@ -1,6 +1,6 @@
 import type { components } from "@/lib/api-schema";
 
-export const SESSION_COOKIE = "session";
+export const SESSION_COOKIE = "emsi_session";
 
 export type Role = components["schemas"]["UserRole"];
 
@@ -30,10 +30,6 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "Suivre l’état d’indexation des documents",
   ],
 };
-
-export function isRole(value: unknown): value is Role {
-  return value === "student" || value === "admin";
-}
 
 export function displayName(email: string): string {
   const localPart = email.split("@")[0] ?? "";

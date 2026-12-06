@@ -7,7 +7,6 @@ import {
   ROLE_LABELS,
   ROLE_PERMISSIONS,
 } from "@/lib/auth-shared";
-import { devLoginEnabled } from "@/lib/backend-config";
 import { getSession } from "@/lib/session";
 
 export default async function ProfilePage() {
@@ -17,10 +16,6 @@ export default async function ProfilePage() {
   }
 
   const name = session.name ?? displayName(session.email);
-  const isDevLogin = devLoginEnabled();
-  const connection = isDevLogin
-    ? "Connexion de test (développement)"
-    : "Compte Microsoft EMSI";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-8">
@@ -53,7 +48,7 @@ export default async function ProfilePage() {
                 <BadgeCheck size={16} />
                 Mode de connexion
               </dt>
-              <dd className="mt-1 font-semibold">{connection}</dd>
+              <dd className="mt-1 font-semibold">Compte Microsoft EMSI</dd>
             </div>
           </dl>
 

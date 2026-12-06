@@ -17,7 +17,14 @@ from sqlalchemy.pool import StaticPool
 from app.config import Settings
 from app.db import get_db
 from app.main import create_app
-from app.models import Conversation, Document, Message, User
+from app.models import (
+    Conversation,
+    Document,
+    Message,
+    User,
+    microsoft_codes,
+    microsoft_flows,
+)
 
 
 def configure_sqlite(connection: Connection, _record: object) -> None:
@@ -39,11 +46,19 @@ def db_engine() -> Iterator[Engine]:
     )
     event.listen(engine, "connect", configure_sqlite)
     metadata = MetaData()
-    for model in (User, Conversation, Message, Document):
-        table = model.__table__.to_metadata(metadata)
-        if model is Message:
+    models = (
+        User.__table__,
+        Conversation.__table__,
+        Message.__table__,
+        Document.__table__,
+    )
+    for source in (*models, microsoft_flows, microsoft_codes):
+        table = source.to_metadata(metadata)
+        if source is Message.__table__:
             table.c.sources.type = JSON()
             table.c.sources.server_default = None
+        if source is microsoft_flows:
+            table.c.flow.type = JSON()
     metadata.create_all(engine)
     try:
         yield engine

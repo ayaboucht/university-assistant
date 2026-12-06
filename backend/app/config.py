@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
@@ -25,3 +25,12 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     jwt_expire_minutes: int = Field(default=DEFAULT_JWT_EXPIRE_MINUTES, gt=0)
     upload_dir: Path = Path("uploads")
+    ms_client_id: str = ""
+    ms_tenant_id: str = ""
+    ms_client_secret: SecretStr | None = None
+    ms_redirect_uri: AnyHttpUrl = AnyHttpUrl(
+        "http://localhost:8000/auth/microsoft/callback"
+    )
+    frontend_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:3000")
+    allowed_domains: str = "emsi-edu.ma"
+    admin_emails: str = ""

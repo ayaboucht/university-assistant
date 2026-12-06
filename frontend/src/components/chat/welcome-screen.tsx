@@ -41,12 +41,12 @@ const SUGGESTIONS: Suggestion[] = [
 
 export function WelcomeScreen({
   firstName,
-  isStreaming,
+  isBusy,
   sendMessage,
 }: {
   firstName: string;
-  isStreaming: boolean;
-  sendMessage: (text: string) => Promise<void>;
+  isBusy: boolean;
+  sendMessage: (text: string) => Promise<boolean>;
 }) {
   const greeting = firstName ? `Bonjour ${firstName}` : "Bonjour";
 
@@ -64,7 +64,7 @@ export function WelcomeScreen({
           <button
             key={title}
             type="button"
-            disabled={isStreaming}
+            disabled={isBusy}
             onClick={() => void sendMessage(question)}
             className="rounded-2xl border border-emerald-100 bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:border-emsi hover:shadow-lg disabled:opacity-60"
           >

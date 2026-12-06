@@ -1,13 +1,14 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
 
-import { loginAsDev } from "@/lib/auth-actions";
-import { devLoginEnabled } from "@/lib/backend-config";
 import { getSession } from "@/lib/session";
 
 const BACKGROUND = "var(--login-overlay), url('/images/login_bg.png')";
-const DEV_BUTTON_STYLE =
-  "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-muted transition hover:border-emsi hover:text-emsi";
+const LOGIN_ERRORS: Record<string, string> = {
+  "microsoft-account": "Utilise un compte académique autorisé par l’EMSI.",
+  "microsoft-login": "La connexion Microsoft a expiré ou a été interrompue. Réessaie.",
+  "microsoft-unavailable": "La connexion Microsoft est indisponible. Vérifie la configuration de l’application EMSI.",
+};
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const session = await getSession();
@@ -15,7 +16,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     redirect("/chat");
   }
   const { error } = await searchParams;
-  const showDevLogin = devLoginEnabled();
+  const loginError =
+    typeof error === "string" && Object.hasOwn(LOGIN_ERRORS, error)
+      ? LOGIN_ERRORS[error]
+      : undefined;
 
   return (
     <main
@@ -60,41 +64,22 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             Ton assistant pour la vie universitaire
           </p>
 
-          <button
-            type="button"
-            disabled
-            className="w-full rounded-xl bg-emsi px-4 py-3 font-semibold text-white disabled:opacity-60"
-          >
-            Se connecter avec Microsoft
-          </button>
+          <form action="/auth/microsoft/login">
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-emsi px-4 py-3 font-semibold text-white transition hover:bg-emsi-dark"
+            >
+              Se connecter avec Microsoft
+            </button>
+          </form>
           <p className="mt-4 text-center text-sm text-muted">
             Réservé aux comptes académiques @emsi-edu.ma
           </p>
 
-          {showDevLogin && (
-            <div className="mt-6 border-t border-gray-200 pt-4">
-              <p className="mb-2 text-center text-xs text-muted">
-                Mode développement
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <form action={loginAsDev.bind(null, "student")}>
-                  <button type="submit" className={DEV_BUTTON_STYLE}>
-                    Étudiant
-                  </button>
-                </form>
-                <form action={loginAsDev.bind(null, "admin")}>
-                  <button type="submit" className={DEV_BUTTON_STYLE}>
-                    Admin
-                  </button>
-                </form>
-              </div>
-              {error && (
-                <p role="alert" className="mt-3 text-center text-sm text-red-700">
-                  La connexion de test a échoué. Vérifie que FastAPI est démarré
-                  en mode développement.
-                </p>
-              )}
-            </div>
+          {loginError && (
+            <p role="alert" className="mt-4 text-center text-sm text-red-700">
+              {loginError}
+            </p>
           )}
         </section>
       </div>

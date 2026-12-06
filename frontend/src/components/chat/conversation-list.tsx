@@ -18,7 +18,7 @@ export function ConversationList() {
     selectConversation,
     deleteConversation,
   } = chat;
-  const busy = chat.mode === "backend" && chat.isBusy;
+  const busy = chat.isBusy;
 
   function goToChat() {
     if (pathname !== CHAT_PATH) {
@@ -44,7 +44,7 @@ export function ConversationList() {
       <p className="mt-5 mb-2 px-1 text-xs font-semibold tracking-wide text-white/60 uppercase">
         Conversations
       </p>
-      {chat.mode === "backend" && chat.isLoading && (
+      {chat.isLoading && (
         <p role="status" className="px-3 py-2 text-sm text-white/80">Chargement de l’historique…</p>
       )}
 

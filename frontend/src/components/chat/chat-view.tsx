@@ -9,42 +9,13 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { BackendChatView } from "@/components/chat/backend-chat-view";
 import { useChat } from "@/components/chat/chat-provider";
 import { MessageItem } from "@/components/chat/message-item";
 import { WelcomeScreen } from "@/components/chat/welcome-screen";
-import type { Conversation } from "@/lib/chat-types";
-
-const DISCLAIMER =
-  "L’assistant peut se tromper. " +
-  "Vérifie les informations importantes dans les documents officiels.";
 
 export function ChatView({ firstName }: { firstName: string }) {
   const chat = useChat();
-  if (chat.mode === "backend") {
-    return <BackendChatView firstName={firstName} chat={chat} />;
-  }
-  return (
-    <MockChatView
-      firstName={firstName}
-      activeConversation={chat.activeConversation}
-      isStreaming={chat.isStreaming}
-      sendMessage={chat.sendMessage}
-    />
-  );
-}
-
-function MockChatView({
-  firstName,
-  activeConversation,
-  isStreaming,
-  sendMessage,
-}: {
-  firstName: string;
-  activeConversation: Conversation | null;
-  isStreaming: boolean;
-  sendMessage: (text: string) => Promise<void>;
-}) {
+  const { activeConversation, isBusy, isStreaming, sendMessage } = chat;
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const messages = activeConversation?.messages;
@@ -55,11 +26,15 @@ function MockChatView({
 
   function submit() {
     const text = draft.trim();
-    if (!text || isStreaming) {
+    if (!text || isBusy) {
       return;
     }
     setDraft("");
-    void sendMessage(text);
+    void sendMessage(text).then((sent) => {
+      if (!sent) {
+        setDraft((current) => current || text);
+      }
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -76,9 +51,17 @@ function MockChatView({
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col">
+      {chat.error && (
+        <div role="alert" className="mx-auto my-2 flex w-full max-w-3xl items-center gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span>{chat.error}</span>
+          <button type="button" onClick={chat.reloadHistory} disabled={isBusy} className="font-semibold underline">
+            Actualiser l’historique
+          </button>
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto">
         {!messages || messages.length === 0 ? (
-          <WelcomeScreen firstName={firstName} isStreaming={isStreaming} sendMessage={sendMessage} />
+          <WelcomeScreen firstName={firstName} isBusy={isBusy} sendMessage={sendMessage} />
         ) : (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8">
             {messages.map((message) => (
@@ -108,14 +91,16 @@ function MockChatView({
           />
           <button
             type="submit"
-            disabled={!draft.trim() || isStreaming}
+            disabled={!draft.trim() || isBusy}
             aria-label="Envoyer"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emsi text-white transition hover:bg-emsi-dark disabled:bg-gray-300"
           >
             <ArrowUp size={18} />
           </button>
         </form>
-        <p className="mt-2 text-center text-xs text-gray-400">{DISCLAIMER}</p>
+        <p className="mt-2 text-center text-xs text-muted">
+          Les réponses sont simulées en attendant la connexion aux documents officiels.
+        </p>
       </div>
     </div>
   );

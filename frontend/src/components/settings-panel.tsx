@@ -64,7 +64,7 @@ export function SettingsPanel() {
   const settings = useSettings();
   const chat = useChat();
   const { conversations, clearConversations } = chat;
-  const busy = chat.mode === "backend" && chat.isBusy;
+  const busy = chat.isBusy;
   const [isConfirming, setIsConfirming] = useState(false);
 
   function handleClear() {
@@ -123,7 +123,7 @@ export function SettingsPanel() {
       </SettingsCard>
 
       <SettingsCard title="Données">
-        {chat.mode === "backend" && chat.error && (
+        {chat.error && (
           <p role="alert" className="py-3 text-sm text-red-700">{chat.error}</p>
         )}
         <div className="flex items-center justify-between gap-4 py-4">
