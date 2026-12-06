@@ -6,15 +6,22 @@ from http import HTTPStatus
 from typing import Literal
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .config import Settings
+from .auth import dev_router, router
+from .config import DEVELOPMENT_ENV, Settings
 from .db import database_url
+from .errors import (
+    ApiError,
+    ErrorResponse,
+    api_error_handler,
+    database_unavailable,
+    validation_error_handler,
+)
 
-DATABASE_UNAVAILABLE = "DATABASE_UNAVAILABLE"
 DATABASE_TIMEOUT_SECONDS = 3
 
 
@@ -22,13 +29,6 @@ class HealthResponse(BaseModel):
     """Indique que l’API et la base répondent."""
 
     status: Literal["ok"] = "ok"
-
-
-class HealthError(BaseModel):
-    """Décrit l’indisponibilité de la base."""
-
-    detail: str
-    code: str = DATABASE_UNAVAILABLE
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -54,26 +54,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 engine.dispose()
 
     application = FastAPI(title=config.app_name, lifespan=lifespan)
+    application.state.settings = config
+    application.state.database_engine = engine
+    application.add_exception_handler(ApiError, api_error_handler)
+    application.add_exception_handler(RequestValidationError, validation_error_handler)
+    application.include_router(router)
+    if config.env == DEVELOPMENT_ENV:
+        application.include_router(dev_router)
 
     @application.get(
         "/health",
-        response_model=HealthResponse,
-        responses={HTTPStatus.SERVICE_UNAVAILABLE: {"model": HealthError}},
+        responses={HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse}},
     )
-    def health() -> HealthResponse | JSONResponse:
+    def health() -> HealthResponse:
         """Vérifie qu’une requête simple aboutit auprès de PostgreSQL."""
+        if engine is None:
+            raise database_unavailable()
         try:
-            if engine is not None:
-                with engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-                return HealthResponse()
-        except SQLAlchemyError:
-            pass
-
-        error = HealthError(detail="La base de données est indisponible.")
-        return JSONResponse(
-            status_code=HTTPStatus.SERVICE_UNAVAILABLE, content=error.model_dump()
-        )
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+        except SQLAlchemyError as error:
+            raise database_unavailable() from error
+        return HealthResponse()
 
     return application
 
