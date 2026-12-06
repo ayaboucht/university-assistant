@@ -2,10 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { SESSION_COOKIE } from "@/lib/auth-shared";
 
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/register", "/auth/microsoft/login", "/auth/callback"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.next();
+  }
   const hasSession = request.cookies.has(SESSION_COOKIE);
 
   if (!hasSession && !PUBLIC_PATHS.includes(pathname)) {

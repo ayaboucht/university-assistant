@@ -1,10 +1,14 @@
-export const SESSION_COOKIE = "session";
+import type { components } from "@/lib/api-schema";
 
-export type Role = "student" | "admin";
+export const SESSION_COOKIE = "emsi_session";
+
+export type Role = components["schemas"]["UserRole"];
 
 export interface Session {
   email: string;
   role: Role;
+  name?: string | null;
+  firstName?: string | null;
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -24,12 +28,10 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "Retrouver et supprimer tes conversations",
     "Importer et gérer les documents du corpus",
     "Suivre l’état d’indexation des documents",
+    "Inviter des étudiants et des administrateurs",
+    "Donner le rôle administrateur à un compte existant",
   ],
 };
-
-export function isRole(value: unknown): value is Role {
-  return value === "student" || value === "admin";
-}
 
 export function displayName(email: string): string {
   const localPart = email.split("@")[0] ?? "";

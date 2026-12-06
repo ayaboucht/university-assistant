@@ -1,10 +1,14 @@
 """Configuration du backend à partir de l’environnement."""
 
 from pathlib import Path
+from typing import Literal
 
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+DEVELOPMENT_ENV = "dev"
+DEFAULT_JWT_EXPIRE_MINUTES = 480
 
 
 class Settings(BaseSettings):
@@ -17,4 +21,30 @@ class Settings(BaseSettings):
     )
 
     env: str = "prod"
+    dev_login_enabled: bool = False
     app_name: str = "Assistant IA EMSI"
+    database_url: str | None = None
+    jwt_secret: SecretStr | None = None
+    jwt_expire_minutes: int = Field(default=DEFAULT_JWT_EXPIRE_MINUTES, gt=0)
+    upload_dir: Path = Path("uploads")
+    ms_client_id: str = ""
+    ms_tenant_id: str = ""
+    ms_client_secret: SecretStr | None = None
+    ms_redirect_uri: AnyHttpUrl = AnyHttpUrl(
+        "http://localhost:8000/auth/microsoft/callback"
+    )
+    frontend_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:3000")
+    allowed_domains: str = "emsi-edu.ma"
+    admin_emails: str = ""
+    admin_setup_code: SecretStr | None = None
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_from: str = ""
+    smtp_username: str = ""
+    smtp_password: SecretStr | None = None
+
+    @property
+    def dev_login_available(self) -> bool:
+        """Indique si les comptes fictifs de test sont autorisés."""
+        return self.env == DEVELOPMENT_ENV and self.dev_login_enabled

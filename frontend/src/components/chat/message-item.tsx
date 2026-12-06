@@ -1,16 +1,20 @@
 "use client";
 
-import { Check, Copy, FileText, GraduationCap, User } from "lucide-react";
-import { useState } from "react";
+import { Check, Copy, FileText, GraduationCap, Pencil, User } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type { ChatMessage, Source } from "@/lib/chat-types";
 import { useSettings } from "@/lib/settings";
 
 const COPIED_DURATION_MS = 1500;
+const MESSAGE_ACTION =
+  "inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-muted transition hover:bg-white hover:text-emsi-dark disabled:opacity-50";
 
 interface MessageItemProps {
   message: ChatMessage;
   isStreaming: boolean;
+  isBusy: boolean;
+  onEdit?: (text: string) => Promise<boolean>;
 }
 
 function SourcesPanel({ sources }: { sources: Source[] }) {
@@ -19,6 +23,7 @@ function SourcesPanel({ sources }: { sources: Source[] }) {
   return (
     <details
       open={openSources}
+      data-surface="inset"
       className="mt-3 rounded-xl border border-emerald-100 bg-gray-50 px-3 py-2 text-sm"
     >
       <summary className="flex cursor-pointer items-center gap-2 font-semibold text-emsi">
@@ -27,9 +32,10 @@ function SourcesPanel({ sources }: { sources: Source[] }) {
       </summary>
       <ul className="mt-2 space-y-2">
         {sources.map((source) => (
-          <li key={`${source.document}-${source.page}`}>
+          <li key={`${source.document_id}-${source.page}-${source.excerpt}`}>
             <p className="font-semibold">
-              {source.document}, page {source.page}
+              {source.document_name}
+              {source.page !== null && `, page ${source.page}`}
             </p>
             <p className="text-muted">{source.excerpt}</p>
           </li>
@@ -40,43 +46,73 @@ function SourcesPanel({ sources }: { sources: Source[] }) {
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState<"copied" | "failed" | null>(null);
+
+  useEffect(() => {
+    if (feedback) {
+      const timer = window.setTimeout(() => setFeedback(null), COPIED_DURATION_MS);
+      return () => window.clearTimeout(timer);
+    }
+  }, [feedback]);
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), COPIED_DURATION_MS);
+      setFeedback("copied");
     } catch {
-      // Presse-papiers indisponible : on ne fait rien.
+      setFeedback("failed");
     }
   }
 
+  const copied = feedback === "copied";
   return (
     <button
       type="button"
       onClick={handleCopy}
-      className="mt-3 flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-muted transition hover:bg-emsi-light hover:text-emsi"
+      title="Copier le message"
+      className={MESSAGE_ACTION}
     >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
-      {copied ? "Copié" : "Copier"}
+      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      <span aria-live="polite">
+        {copied ? "Copié" : feedback === "failed" ? "Copie indisponible" : "Copier"}
+      </span>
     </button>
   );
 }
 
-export function MessageItem({ message, isStreaming }: MessageItemProps) {
+export function MessageItem({ message, isStreaming, isBusy, onEdit }: MessageItemProps) {
   const { textSize } = useSettings();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
   const isUser = message.role === "user";
   const isThinking = !isUser && isStreaming && message.content === "";
-  const canCopy = !isUser && !isStreaming && message.content !== "";
+  const canCopy = message.content !== "" && (isUser || !isStreaming);
+
+  useEffect(() => {
+    if (editing) editor.current?.focus();
+  }, [editing]);
+
+  async function submitEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isBusy || !onEdit || !draft.trim()) {
+      return;
+    }
+    setEditing(false);
+    if (!(await onEdit(draft))) {
+      setEditing(true);
+    }
+  }
 
   return (
     <div
-      className={`flex items-start gap-3 rounded-2xl border p-4 shadow-sm ${
+      data-surface="message"
+      className={`flex items-start gap-3 rounded-2xl border p-4 ${
         isUser ? "border-emerald-200 bg-emsi-light" : "border-emerald-100 bg-white"
       }`}
     >
       <span
+        data-surface="tile"
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white ${
           isUser ? "bg-emsi" : "bg-emsi-dark"
         }`}
@@ -84,11 +120,38 @@ export function MessageItem({ message, isStreaming }: MessageItemProps) {
         {isUser ? <User size={18} /> : <GraduationCap size={18} />}
       </span>
       <div className="min-w-0 flex-1">
-        {isThinking ? (
+        {editing ? (
+          <form onSubmit={submitEdit} className="space-y-2">
+            <label className="block text-sm font-semibold">
+              Modifier ta question
+              <textarea
+                ref={editor}
+                data-surface="inset"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                rows={3}
+                className="mt-1 w-full resize-y rounded-xl border border-emerald-200 bg-white px-3 py-2 font-normal outline-emsi"
+              />
+            </label>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setEditing(false)} className="rounded-lg px-3 py-1.5 text-sm font-semibold hover:bg-white">
+                Annuler
+              </button>
+              <button
+                type="submit"
+                data-surface="primary"
+                disabled={isBusy || !draft.trim() || draft.trim() === message.content}
+                className="rounded-lg bg-emsi px-3 py-1.5 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50"
+              >
+                Enregistrer et relancer
+              </button>
+            </div>
+          </form>
+        ) : isThinking ? (
           <p className="text-sm text-muted">Recherche dans les documents…</p>
         ) : (
           <p
-            className={`leading-relaxed whitespace-pre-wrap ${
+            className={`leading-relaxed wrap-break-word whitespace-pre-wrap ${
               textSize === "large" ? "text-lg" : "text-base"
             }`}
           >
@@ -96,7 +159,26 @@ export function MessageItem({ message, isStreaming }: MessageItemProps) {
           </p>
         )}
         {message.sources.length > 0 && <SourcesPanel sources={message.sources} />}
-        {canCopy && <CopyButton text={message.content} />}
+        {!editing && (canCopy || onEdit) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {canCopy && <CopyButton text={message.content} />}
+            {onEdit && (
+              <button
+                type="button"
+                className={MESSAGE_ACTION}
+                disabled={isBusy}
+                title="Modifier la question"
+                onClick={() => {
+                  setDraft(message.content);
+                  setEditing(true);
+                }}
+              >
+                <Pencil size={14} aria-hidden="true" />
+                Modifier
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

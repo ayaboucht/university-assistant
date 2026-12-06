@@ -4,7 +4,8 @@ import { getSession } from "@/lib/session";
 
 export default async function ChatPage() {
   const session = await getSession();
-  const firstName = displayName(session?.email ?? "").split(" ")[0] ?? "";
+  const firstName =
+    session?.firstName ?? (displayName(session?.email ?? "").split(" ")[0] ?? "");
 
   return <ChatView firstName={firstName} />;
 }

@@ -1,16 +1,18 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { Files, MessageSquare, PanelLeft, Settings, User, UsersRound } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 import { UserMenu } from "@/components/user-menu";
 import type { Session } from "@/lib/auth-shared";
 
-const PAGE_TITLES: Record<string, string> = {
-  "/chat": "Assistant",
-  "/admin/documents": "Gestion des documents",
-  "/profil": "Mon profil",
-  "/parametres": "Paramètres",
+const PAGES: Record<string, { title: string; icon: LucideIcon }> = {
+  "/chat": { title: "Assistant", icon: MessageSquare },
+  "/admin/documents": { title: "Gestion des documents", icon: Files },
+  "/admin/comptes": { title: "Comptes", icon: UsersRound },
+  "/profil": { title: "Mon profil", icon: User },
+  "/parametres": { title: "Paramètres", icon: Settings },
 };
 
 interface TopbarProps {
@@ -21,21 +23,23 @@ interface TopbarProps {
 
 export function Topbar({ session, isSidebarOpen, onToggleSidebar }: TopbarProps) {
   const pathname = usePathname();
-  const title = PAGE_TITLES[pathname] ?? "";
+  const { title = "", icon: PageIcon } = PAGES[pathname] ?? {};
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-emerald-100 bg-white/80 px-4 backdrop-blur">
-      <div className="flex items-center gap-3">
+    <header data-surface="toolbar" className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-emerald-100 bg-white px-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onToggleSidebar}
           aria-label={isSidebarOpen ? "Masquer le menu" : "Afficher le menu"}
           aria-expanded={isSidebarOpen}
-          className="rounded-lg p-2 text-muted transition hover:bg-emsi-light hover:text-emsi"
+          className="shrink-0 rounded-lg p-2 text-emsi-dark transition hover:bg-emerald-100"
         >
-          <Menu size={20} />
+          <PanelLeft size={19} aria-hidden="true" />
         </button>
-        <h2 className="font-semibold">{title}</h2>
+        <span className="h-5 w-px shrink-0 bg-emerald-200" aria-hidden="true" />
+        {PageIcon && <PageIcon size={16} className="hidden shrink-0 text-emsi sm:block" aria-hidden="true" />}
+        <h2 className="shrink-0 text-sm font-bold text-emsi-dark">{title}</h2>
       </div>
       <UserMenu session={session} />
     </header>

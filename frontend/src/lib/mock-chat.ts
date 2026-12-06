@@ -7,7 +7,8 @@ const MOCK_ANSWER =
 
 const MOCK_SOURCES: Source[] = [
   {
-    document: "reglement_interieur.pdf",
+    document_id: "reglement-demo",
+    document_name: "reglement_interieur.pdf",
     page: 12,
     excerpt: "Extrait fictif du document utilisé pour répondre.",
   },

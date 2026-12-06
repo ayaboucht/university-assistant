@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { DocumentsPanel } from "@/components/documents-panel";
 import { getSession } from "@/lib/session";
 
 export default async function AdminDocumentsPage() {
@@ -9,9 +10,9 @@ export default async function AdminDocumentsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-8">
+    <div className="mx-auto max-w-4xl space-y-6 p-6 sm:p-8">
       <h1 className="text-3xl font-bold text-emsi">Gestion des documents</h1>
-      <p className="mt-2 text-muted">Page réservée aux administrateurs.</p>
+      <DocumentsPanel />
     </div>
   );
 }
