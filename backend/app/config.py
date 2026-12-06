@@ -1,6 +1,7 @@
 """Configuration du backend à partir de l’environnement."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -36,6 +37,12 @@ class Settings(BaseSettings):
     allowed_domains: str = "emsi-edu.ma"
     admin_emails: str = ""
     admin_setup_code: SecretStr | None = None
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_from: str = ""
+    smtp_username: str = ""
+    smtp_password: SecretStr | None = None
 
     @property
     def dev_login_available(self) -> bool:

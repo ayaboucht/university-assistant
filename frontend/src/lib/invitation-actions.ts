@@ -14,6 +14,8 @@ type InvitationState = {
   invitation?: components["schemas"]["InvitationResponse"];
 };
 
+type PromotionState = { email?: string; error?: string; promotedEmail?: string };
+
 export async function createInvitation(
   _state: InvitationState,
   form: FormData,
@@ -41,5 +43,30 @@ export async function createInvitation(
     return { invitation };
   } catch (error) {
     return { email, role, error: errorMessage(error) };
+  }
+}
+
+export async function promoteAccount(
+  _state: PromotionState,
+  form: FormData,
+): Promise<PromotionState> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) {
+    return { error: "Connecte-toi pour continuer." };
+  }
+  const email = form.get("email");
+  if (typeof email !== "string" || !email.trim()) {
+    return { error: "Renseigne l’adresse académique du compte." };
+  }
+  try {
+    const response = await fetchBackend("/admin/users/promotions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    }, token);
+    const profile = await readApiResponse<components["schemas"]["UserResponse"]>(response);
+    return { promotedEmail: profile.email };
+  } catch (error) {
+    return { email, error: errorMessage(error) };
   }
 }

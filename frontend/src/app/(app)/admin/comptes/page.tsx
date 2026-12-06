@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { InvitationForm } from "@/components/invitation-form";
+import { InvitationForm, PromotionForm } from "@/components/invitation-form";
 import { getSession } from "@/lib/session";
 
 export default async function AdminAccountsPage() {
@@ -13,6 +13,7 @@ export default async function AdminAccountsPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-6 sm:p-8">
       <h1 className="text-3xl font-bold text-emsi">Comptes</h1>
       <InvitationForm />
+      <PromotionForm />
     </div>
   );
 }

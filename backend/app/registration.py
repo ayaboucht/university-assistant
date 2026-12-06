@@ -1,6 +1,8 @@
 """Inscription académique et gestion des invitations par les admins."""
 
 from datetime import UTC, datetime, timedelta
+from email.errors import MessageError
+from email.headerregistry import Address
 from hashlib import sha256
 from http import HTTPStatus
 from secrets import compare_digest, token_urlsafe
@@ -8,36 +10,50 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from .academic_email import EMAIL_MAX_LENGTH, academic_email
-from .auth import AUTH_PREFIX, AUTH_TAG, TokenResponse
+from .auth import AUTH_PREFIX, AUTH_TAG, TokenResponse, UserResponse
 from .config import Settings
 from .db import get_db
 from .dependencies import get_settings, require_admin
 from .errors import ApiError, ErrorResponse
 from .local_accounts import ExistingAccountError, create_local_account
-from .models import User, UserRole, registration_invitations, registration_setup
+from .models import (
+    User,
+    UserRole,
+    registration_invitations,
+    registration_setup,
+    student_registration_codes,
+)
 from .passwords import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
+from .registration_mail import mail_sender, send_registration_code
 from .security import issue_token, signing_key
 
 CODE_ENTROPY_BYTES = 32
 CODE_LENGTH = 43
 INVITATION_DURATION = timedelta(days=7)
+EMAIL_CODE_DURATION = timedelta(minutes=15)
+EMAIL_CODE_RESEND_DELAY = timedelta(minutes=1)
 FIRST_ADMIN_SETUP = "first_local_admin"
 
 router = APIRouter()
 EmailField = Annotated[str, Field(min_length=1, max_length=EMAIL_MAX_LENGTH)]
 
 
-class RegistrationRequest(BaseModel):
-    """Identifiants choisis par la personne invitée."""
+class RegistrationEmail(BaseModel):
+    """Adresse académique fournie pour l’inscription."""
 
     model_config = ConfigDict(extra="forbid")
 
     email: EmailField
+
+
+class RegistrationRequest(RegistrationEmail):
+    """Identifiants choisis par la personne qui s’inscrit."""
+
     password: SecretStr = Field(
         min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH
     )
@@ -117,7 +133,7 @@ def claim_first_admin(session: Session, now: datetime) -> UserRole:
 
 def claim_invitation(
     session: Session, settings: Settings, address: str, code: str, now: datetime
-) -> UserRole:
+) -> UserRole | None:
     """Consomme le code associé à l’adresse et récupère le rôle enregistré."""
     submitted_hash = code_hash(code)
     if settings.admin_setup_code and compare_digest(
@@ -135,10 +151,86 @@ def claim_invitation(
         .values(used_at=now)
         .returning(registration_invitations.c.role)
     )
-    role = session.scalar(invitation)
-    if role is None:
+    return session.scalar(invitation)
+
+
+def claim_student_code(
+    session: Session, address: str, code: str, now: datetime
+) -> UserRole:
+    """Consomme un code reçu par e-mail et attribue le rôle étudiant."""
+    claim = (
+        delete(student_registration_codes)
+        .where(
+            student_registration_codes.c.email == address,
+            student_registration_codes.c.code_hash == code_hash(code),
+            student_registration_codes.c.expires_at > now,
+        )
+        .returning(student_registration_codes.c.email)
+    )
+    if session.scalar(claim) is None:
         raise invalid_invitation()
-    return role
+    return UserRole.STUDENT
+
+
+def reserve_email_code(
+    session: Session, address: str, code: str, now: datetime
+) -> bool:
+    """Réserve un envoi en limitant la cadence pour une même adresse."""
+    values = {
+        "code_hash": code_hash(code),
+        "sent_at": now,
+        "expires_at": now + EMAIL_CODE_DURATION,
+    }
+    reservation = (
+        insert(student_registration_codes)
+        .values(email=address, **values)
+        .on_conflict_do_update(
+            index_elements=[student_registration_codes.c.email],
+            set_=values,
+            where=student_registration_codes.c.sent_at <= now - EMAIL_CODE_RESEND_DELAY,
+        )
+        .returning(student_registration_codes.c.email)
+    )
+    return session.scalar(reservation) is not None
+
+
+@router.post(
+    f"{AUTH_PREFIX}/register/code",
+    tags=[AUTH_TAG],
+    status_code=HTTPStatus.ACCEPTED,
+    responses={
+        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
+        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+    },
+)
+def request_student_code(
+    payload: RegistrationEmail,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_db)],
+) -> Response:
+    """Envoie un code temporaire à une boîte académique qui peut s’inscrire."""
+    address = academic_address(payload.email, settings)
+    try:
+        recipient = Address(addr_spec=address)
+        if recipient.addr_spec != address:
+            raise ValueError("Adresse non canonique.")
+    except (MessageError, ValueError) as error:
+        raise ApiError(
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            "Saisis une adresse académique valide.",
+            "ACADEMIC_ADDRESS_REQUIRED",
+        ) from error
+    sender = mail_sender(settings)
+    response = Response(
+        status_code=HTTPStatus.ACCEPTED, headers={"Cache-Control": "no-store"}
+    )
+    if session.scalar(select(User.id).where(User.email == address)) is not None:
+        return response
+    code = token_urlsafe(CODE_ENTROPY_BYTES)
+    if reserve_email_code(session, address, code, datetime.now(UTC)):
+        send_registration_code(settings, sender, recipient, code)
+        session.commit()
+    return response
 
 
 @router.post(
@@ -158,14 +250,15 @@ def register(
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_db)],
 ) -> TokenResponse:
-    """Crée le compte invité et ouvre sa session."""
+    """Crée le compte après vérification du code et ouvre sa session."""
     key = signing_key(settings)
     address = academic_address(payload.email, settings)
     password = payload.password.get_secret_value()
+    code = payload.code.get_secret_value()
     now = datetime.now(UTC)
-    role = claim_invitation(
-        session, settings, address, payload.code.get_secret_value(), now
-    )
+    role = claim_invitation(session, settings, address, code, now)
+    if role is None:
+        role = claim_student_code(session, address, code, now)
     try:
         user_id = create_local_account(
             session, settings, email=address, password=password, role=role
@@ -231,3 +324,40 @@ def invite_user(
     return InvitationResponse(
         email=address, role=payload.role, code=code, expires_at=expires_at
     )
+
+
+@router.post(
+    "/admin/users/promotions",
+    tags=["admin"],
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+        HTTPStatus.NOT_FOUND: {"model": ErrorResponse},
+        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
+        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+    },
+)
+def promote_user(
+    payload: RegistrationEmail,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> UserResponse:
+    """Donne les droits admin à un compte académique actif existant."""
+    address = academic_address(payload.email, settings)
+    promotion = (
+        update(User)
+        .where(User.email == address, User.is_active)
+        .values(role=UserRole.ADMIN)
+        .returning(User)
+    )
+    user = session.scalar(promotion)
+    if user is None:
+        raise ApiError(
+            HTTPStatus.NOT_FOUND,
+            "Aucun compte actif ne correspond à cette adresse.",
+            "ACTIVE_ACCOUNT_NOT_FOUND",
+        )
+    profile = UserResponse.model_validate(user)
+    session.commit()
+    return profile

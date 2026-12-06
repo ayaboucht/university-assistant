@@ -8,6 +8,7 @@ import type { components } from "@/lib/api-schema";
 import { endSession, startSession } from "@/lib/session";
 
 type LoginState = { email?: string; error?: string };
+type RegistrationState = LoginState & { sent?: boolean; enteringCode?: boolean };
 
 export async function loginWithPassword(
   _state: LoginState,
@@ -33,20 +34,44 @@ export async function loginWithPassword(
   redirect("/chat");
 }
 
-export async function registerWithInvitation(
-  _state: LoginState,
+async function requestStudentCode(email: string): Promise<RegistrationState> {
+  try {
+    const response = await fetchBackend("/auth/register/code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) {
+      await readApiResponse(response);
+    }
+    return { email, sent: true };
+  } catch (error) {
+    return { email, error: errorMessage(error) };
+  }
+}
+
+export async function registerAccount(
+  state: RegistrationState,
   form: FormData,
-): Promise<LoginState> {
+): Promise<RegistrationState> {
   const email = form.get("email");
+  if (typeof email !== "string" || !email.trim()) {
+    return { ...state, error: "Renseigne ton adresse académique." };
+  }
+  if (form.get("intent") === "send-code") {
+    const result = await requestStudentCode(email);
+    return { ...state, ...result, error: result.error };
+  }
+
+  const retry = { ...state, email, enteringCode: true };
   const password = form.get("password");
   const code = form.get("code");
-  if (typeof email !== "string" || !email.trim() ||
-      typeof password !== "string" || !password ||
+  if (typeof password !== "string" || !password ||
       typeof code !== "string" || !code.trim()) {
-    return { error: "Renseigne ton adresse, ton mot de passe et ton code." };
+    return { ...retry, error: "Renseigne ton mot de passe et ton code." };
   }
   if (password !== form.get("password_confirmation")) {
-    return { email, error: "Les deux mots de passe doivent être identiques." };
+    return { ...retry, error: "Les deux mots de passe doivent être identiques." };
   }
   try {
     const response = await fetchBackend("/auth/register", {
@@ -57,7 +82,7 @@ export async function registerWithInvitation(
     const token = await readApiResponse<components["schemas"]["TokenResponse"]>(response);
     await startSession(token.access_token);
   } catch (error) {
-    return { email, error: errorMessage(error) };
+    return { ...retry, error: errorMessage(error) };
   }
   redirect("/chat");
 }

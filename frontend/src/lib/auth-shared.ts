@@ -29,6 +29,7 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "Importer et gérer les documents du corpus",
     "Suivre l’état d’indexation des documents",
     "Inviter des étudiants et des administrateurs",
+    "Donner le rôle administrateur à un compte existant",
   ],
 };
 

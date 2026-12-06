@@ -21,3 +21,12 @@ registration_setup = Table(
     Column("name", String(32), primary_key=True),
     Column("claimed_at", DateTime(timezone=True), nullable=False),
 )
+
+student_registration_codes = Table(
+    "student_registration_codes",
+    Base.metadata,
+    Column("email", Text, primary_key=True),
+    Column("code_hash", String(64), nullable=False),
+    Column("sent_at", DateTime(timezone=True), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+)

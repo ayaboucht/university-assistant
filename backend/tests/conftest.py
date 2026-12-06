@@ -26,6 +26,7 @@ from app.models import (
     microsoft_flows,
     registration_invitations,
     registration_setup,
+    student_registration_codes,
 )
 
 
@@ -60,6 +61,7 @@ def db_engine() -> Iterator[Engine]:
         microsoft_codes,
         registration_invitations,
         registration_setup,
+        student_registration_codes,
     ):
         table = source.to_metadata(metadata)
         if source is Message.__table__:
@@ -83,6 +85,8 @@ def settings() -> Settings:
         database_url=None,
         jwt_secret=SecretStr("x" * 32),
         admin_setup_code=None,
+        smtp_host="",
+        smtp_from="",
     )
 
 

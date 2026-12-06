@@ -14,7 +14,7 @@ export default async function RegisterPage() {
     <AuthCard>
       <h1 className="text-center text-3xl font-bold text-emsi">Créer un compte</h1>
       <p className="mt-2 mb-6 text-center text-sm text-muted">
-        Utilise ton adresse académique et le code transmis par l’équipe EMSI.
+        Reçois un code sur ton adresse académique pour créer ton compte étudiant.
       </p>
       <RegisterForm />
       <p className="mt-4 text-center text-sm text-muted">

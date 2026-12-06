@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 
 import { ROLE_LABELS } from "@/lib/auth-shared";
-import { createInvitation } from "@/lib/invitation-actions";
+import { createInvitation, promoteAccount } from "@/lib/invitation-actions";
 
 const INPUT_STYLE =
   "w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm outline-emsi";
@@ -74,6 +74,44 @@ export function InvitationForm() {
             </time>.
           </p>
         </div>
+      )}
+    </section>
+  );
+}
+
+export function PromotionForm() {
+  const [state, action, pending] = useActionState(promoteAccount, {});
+
+  return (
+    <section className="max-w-lg space-y-4 rounded-2xl border border-emerald-100 bg-white p-5">
+      <h2 className="text-lg font-semibold">Ajouter un admin déjà inscrit</h2>
+      <form action={action} className="space-y-4">
+        <div>
+          <label htmlFor="promote-email" className="mb-1 block text-sm font-semibold">
+            Adresse académique du compte
+          </label>
+          <input
+            id="promote-email"
+            name="email"
+            type="email"
+            defaultValue={state.email}
+            className={INPUT_STYLE}
+            required
+          />
+        </div>
+        {state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-xl border border-emsi px-4 py-2 font-semibold text-emsi hover:bg-emsi-light disabled:opacity-60"
+        >
+          {pending ? "Enregistrement…" : "Donner le rôle administrateur"}
+        </button>
+      </form>
+      {state.promotedEmail && (
+        <p role="status" className="break-words text-sm">
+          Le compte <strong>{state.promotedEmail}</strong> a le rôle Administrateur.
+        </p>
       )}
     </section>
   );
