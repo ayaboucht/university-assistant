@@ -15,6 +15,7 @@ from .auth import dev_router, router
 from .config import DEVELOPMENT_ENV, Settings
 from .conversations import router as conversations_router
 from .db import database_url
+from .documents import router as documents_router
 from .errors import (
     ApiError,
     ErrorResponse,
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.include_router(router)
     application.include_router(conversations_router)
+    application.include_router(documents_router)
     if config.env == DEVELOPMENT_ENV:
         application.include_router(dev_router)
 
