@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -22,7 +21,6 @@ from .security import issue_token, signing_key
 
 AUTH_PREFIX = "/auth"
 AUTH_TAG = "auth"
-UTF8_JSON_MEDIA_TYPE = "application/json; charset=utf-8"
 
 router = APIRouter(prefix=AUTH_PREFIX, tags=[AUTH_TAG])
 dev_router = APIRouter(prefix=AUTH_PREFIX, tags=[AUTH_TAG])
@@ -118,16 +116,12 @@ def dev_login(
 
 @router.get(
     "/me",
-    response_model=UserResponse,
     responses={
         HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
         HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
         HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
     },
 )
-def me(user: Annotated[User, Depends(get_current_user)]) -> JSONResponse:
+def me(user: Annotated[User, Depends(get_current_user)]) -> UserResponse:
     """Retourne le profil du compte authentifié."""
-    profile = UserResponse.model_validate(user)
-    return JSONResponse(
-        profile.model_dump(mode="json"), media_type=UTF8_JSON_MEDIA_TYPE
-    )
+    return UserResponse.model_validate(user)

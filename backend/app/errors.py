@@ -4,8 +4,9 @@ from http import HTTPStatus
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+from .responses import Utf8JsonResponse
 
 
 class ErrorResponse(BaseModel):
@@ -41,9 +42,9 @@ def database_unavailable() -> ApiError:
     )
 
 
-async def api_error_handler(_request: Request, error: ApiError) -> JSONResponse:
+async def api_error_handler(_request: Request, error: ApiError) -> Utf8JsonResponse:
     """Traduit une erreur métier en réponse JSON."""
-    return JSONResponse(
+    return Utf8JsonResponse(
         status_code=error.status_code,
         content=error.body.model_dump(),
         headers=error.headers,
@@ -52,11 +53,11 @@ async def api_error_handler(_request: Request, error: ApiError) -> JSONResponse:
 
 async def validation_error_handler(
     _request: Request, _error: RequestValidationError
-) -> JSONResponse:
+) -> Utf8JsonResponse:
     """Signale que les données reçues ne respectent pas le contrat."""
     body = ErrorResponse(
         detail="Les données de la requête sont invalides.", code="VALIDATION_ERROR"
     )
-    return JSONResponse(
+    return Utf8JsonResponse(
         status_code=HTTPStatus.UNPROCESSABLE_ENTITY, content=body.model_dump()
     )
