@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import dev_router, router
 from .config import DEVELOPMENT_ENV, Settings
+from .conversations import router as conversations_router
 from .db import database_url
 from .errors import (
     ApiError,
@@ -21,6 +22,7 @@ from .errors import (
     database_unavailable,
     validation_error_handler,
 )
+from .responses import Utf8JsonResponse
 
 DATABASE_TIMEOUT_SECONDS = 3
 
@@ -53,12 +55,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if engine is not None:
                 engine.dispose()
 
-    application = FastAPI(title=config.app_name, lifespan=lifespan)
+    application = FastAPI(
+        title=config.app_name,
+        lifespan=lifespan,
+        default_response_class=Utf8JsonResponse,
+    )
     application.state.settings = config
     application.state.database_engine = engine
     application.add_exception_handler(ApiError, api_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.include_router(router)
+    application.include_router(conversations_router)
     if config.env == DEVELOPMENT_ENV:
         application.include_router(dev_router)
 
