@@ -18,6 +18,7 @@ export function LoginForm() {
         </label>
         <input
           id="login-email"
+          data-surface="inset"
           name="email"
           type="email"
           autoComplete="username"
@@ -33,6 +34,7 @@ export function LoginForm() {
         </label>
         <input
           id="login-password"
+          data-surface="inset"
           name="password"
           type="password"
           autoComplete="current-password"
@@ -45,6 +47,7 @@ export function LoginForm() {
       )}
       <button
         type="submit"
+        data-surface="primary"
         disabled={pending}
         className="w-full rounded-xl bg-emsi px-4 py-3 font-semibold text-white transition hover:bg-emsi-dark disabled:opacity-60"
       >

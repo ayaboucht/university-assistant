@@ -18,32 +18,32 @@ export default async function ProfilePage() {
   const name = session.name ?? displayName(session.email);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-8">
-      <section className="overflow-hidden rounded-3xl border border-emerald-100 bg-white shadow-sm">
-        <div className="h-24 bg-linear-to-r from-emsi to-emsi-dark" />
-        <div className="px-8 pb-8">
-          <div className="-mt-10 flex items-end gap-4">
-            <div className="rounded-full border-4 border-white">
+    <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-8">
+      <section data-surface="panel" className="overflow-hidden rounded-3xl border border-emerald-100 bg-white">
+        <div aria-hidden="true" data-surface="banner" className="h-20 bg-emsi-dark sm:h-24" />
+        <div className="px-5 pb-6 sm:px-8 sm:pb-8">
+          <div className="flex items-start gap-3 sm:gap-4">
+            <div className="-mt-9 shrink-0 rounded-full border-4 border-white bg-white">
               <UserAvatar email={session.email} size="lg" />
             </div>
-            <div className="pb-1">
-              <h1 className="text-2xl font-bold">{name}</h1>
-              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emsi-light px-3 py-0.5 text-sm font-semibold text-emsi">
-                {session.role === "admin" && <ShieldCheck size={14} />}
+            <div className="min-w-0 pt-3">
+              <h1 className="text-xl leading-tight font-bold wrap-break-word text-foreground sm:text-2xl">{name}</h1>
+              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emsi-light px-3 py-0.5 text-sm font-semibold text-emsi-dark">
+                {session.role === "admin" && <ShieldCheck size={14} aria-hidden="true" />}
                 {ROLE_LABELS[session.role]}
               </span>
             </div>
           </div>
 
           <dl className="mt-8 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl bg-gray-50 p-4">
+            <div data-surface="inset" className="rounded-2xl bg-gray-50 p-4">
               <dt className="flex items-center gap-2 text-sm text-muted">
                 <Mail size={16} />
                 Adresse e-mail
               </dt>
               <dd className="mt-1 font-semibold break-all">{session.email}</dd>
             </div>
-            <div className="rounded-2xl bg-gray-50 p-4">
+            <div data-surface="inset" className="rounded-2xl bg-gray-50 p-4">
               <dt className="flex items-center gap-2 text-sm text-muted">
                 <BadgeCheck size={16} />
                 Mode de connexion
@@ -51,11 +51,10 @@ export default async function ProfilePage() {
               <dd className="mt-1 font-semibold">Compte académique EMSI</dd>
             </div>
           </dl>
-
         </div>
       </section>
 
-      <section className="rounded-3xl border border-emerald-100 bg-white p-8 shadow-sm">
+      <section data-surface="panel" className="rounded-3xl border border-emerald-100 bg-white p-5 sm:p-8">
         <h2 className="text-lg font-bold">Ce que tu peux faire</h2>
         <ul className="mt-4 space-y-3">
           {ROLE_PERMISSIONS[session.role].map((permission) => (

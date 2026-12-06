@@ -21,6 +21,7 @@ export function RegisterForm() {
         <label htmlFor="register-email" className={LABEL_STYLE}>Adresse académique</label>
         <input
           id="register-email"
+          data-surface="inset"
           name="email"
           type="email"
           autoComplete="username"
@@ -42,6 +43,7 @@ export function RegisterForm() {
             <label htmlFor="register-code" className={LABEL_STYLE}>Code reçu</label>
             <input
               id="register-code"
+              data-surface="inset"
               name="code"
               type="password"
               autoComplete="one-time-code"
@@ -54,6 +56,7 @@ export function RegisterForm() {
             <label htmlFor="register-password" className={LABEL_STYLE}>Mot de passe</label>
             <input
               id="register-password"
+              data-surface="inset"
               name="password"
               type="password"
               autoComplete="new-password"
@@ -73,6 +76,7 @@ export function RegisterForm() {
             </label>
             <input
               id="register-confirmation"
+              data-surface="inset"
               name="password_confirmation"
               type="password"
               autoComplete="new-password"
@@ -82,6 +86,7 @@ export function RegisterForm() {
           </div>
           <button
             type="submit"
+            data-surface="primary"
             disabled={pending}
             className="w-full rounded-xl bg-emsi px-4 py-3 font-semibold text-white transition hover:bg-emsi-dark disabled:opacity-60"
           >

@@ -72,14 +72,15 @@ def test_blank_title_is_rejected(client: TestClient) -> None:
         ("GET", CONVERSATIONS_PATH),
         ("POST", CONVERSATIONS_PATH),
         ("GET", f"{CONVERSATIONS_PATH}/00000000-0000-0000-0000-000000000001"),
+        ("PATCH", f"{CONVERSATIONS_PATH}/00000000-0000-0000-0000-000000000001"),
         ("DELETE", f"{CONVERSATIONS_PATH}/00000000-0000-0000-0000-000000000001"),
     ],
 )
 def test_conversation_routes_require_login(
     client: TestClient, method: str, path: str
 ) -> None:
-    """Vérifie le refus d’accès sans JWT sur les quatre routes."""
-    request_body = {"title": TEST_TITLE} if method == "POST" else None
+    """Vérifie le refus d’accès sans JWT sur les routes de conversation."""
+    request_body = {"title": TEST_TITLE} if method in ("POST", "PATCH") else None
     response = client.request(method, path, json=request_body)
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
@@ -145,7 +146,7 @@ def test_t08_history_survives_reconnection(application: FastAPI) -> None:
 
 
 @pytest.mark.parametrize("other_role", list(UserRole))
-def test_t09_other_user_cannot_read_or_delete_private_conversation(
+def test_t09_other_user_cannot_access_private_conversation(
     client: TestClient, db_engine: Engine, settings: Settings, other_role: UserRole
 ) -> None:
     """Vérifie que ni un autre étudiant ni un admin n’accèdent à l’historique privé."""
@@ -160,8 +161,9 @@ def test_t09_other_user_cannot_read_or_delete_private_conversation(
     own_id = create_conversation(client, intruder)
     private_path = f"{CONVERSATIONS_PATH}/{private_id}"
 
-    for method in ("GET", "DELETE"):
-        response = client.request(method, private_path, headers=intruder)
+    for method in ("GET", "PATCH", "DELETE"):
+        payload = {"title": "Tentative de renommage"} if method == "PATCH" else None
+        response = client.request(method, private_path, headers=intruder, json=payload)
         assert response.status_code == HTTPStatus.NOT_FOUND
         assert response.json() == NOT_FOUND_BODY
 
@@ -169,6 +171,31 @@ def test_t09_other_user_cannot_read_or_delete_private_conversation(
     assert listed.status_code == HTTPStatus.OK
     assert [item["id"] for item in listed.json()] == [own_id]
     assert client.get(private_path, headers=owner).status_code == HTTPStatus.OK
+
+
+def test_owner_can_rename_conversation(client: TestClient) -> None:
+    """Retrouve le nouveau titre dans le détail et l’historique."""
+    headers = log_in(client)
+    path = f"{CONVERSATIONS_PATH}/{create_conversation(client, headers)}"
+    renamed_title = "Planning du semestre"
+    response = client.patch(path, headers=headers, json={"title": f" {renamed_title} "})
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["title"] == renamed_title
+    assert client.get(path, headers=headers).json()["title"] == renamed_title
+    assert client.get(CONVERSATIONS_PATH, headers=headers).json() == [response.json()]
+
+
+@pytest.mark.parametrize("invalid_title", ["  ", "a" * 121])
+def test_rename_rejects_an_invalid_title(
+    client: TestClient, invalid_title: str
+) -> None:
+    """Refuse un titre vide ou trop long en conservant le titre enregistré."""
+    headers = log_in(client)
+    path = f"{CONVERSATIONS_PATH}/{create_conversation(client, headers)}"
+    response = client.patch(path, headers=headers, json={"title": invalid_title})
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert response.json()["code"] == "VALIDATION_ERROR"
+    assert client.get(path, headers=headers).json()["title"] == TEST_TITLE
 
 
 def test_owner_deletes_conversation_and_messages(

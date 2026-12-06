@@ -15,9 +15,11 @@ export interface ChatContextValue {
   reloadHistory: () => void;
   startNewConversation: () => void;
   selectConversation: (id: string) => Promise<void>;
-  deleteConversation: (id: string) => Promise<void>;
+  renameConversation: (id: string, title: string) => Promise<boolean>;
+  deleteConversation: (id: string) => Promise<boolean>;
   clearConversations: () => Promise<void>;
   sendMessage: (text: string) => Promise<boolean>;
+  editMessage: (id: string, text: string) => Promise<boolean>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);

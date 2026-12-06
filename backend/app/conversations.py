@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import and_, delete, select
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -30,12 +30,25 @@ CONVERSATION_ERRORS = {
     HTTPStatus.NOT_FOUND: {"model": ErrorResponse},
     HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
 }
+RENAME_TITLE_MAX_LENGTH = 120
 
 
 class ConversationCreate(BaseModel):
     """Titre choisi par l’utilisateur pour sa nouvelle conversation."""
 
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class ConversationRename(BaseModel):
+    """Nouveau titre de la conversation du propriétaire."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=RENAME_TITLE_MAX_LENGTH
+        ),
+    ]
 
 
 class ConversationSummary(BaseModel):
@@ -79,7 +92,7 @@ class ConversationDetail(ConversationSummary):
 
 
 def owned_conversation(conversation_id: UUID, user_id: UUID) -> ColumnElement[bool]:
-    """Construit le filtre de propriété utilisé pour la lecture et la suppression."""
+    """Construit le filtre qui réserve une conversation à son propriétaire."""
     return and_(Conversation.id == conversation_id, Conversation.user_id == user_id)
 
 
@@ -148,6 +161,28 @@ def get_conversation(
             if message is not None
         ],
     )
+
+
+@router.patch("/{conversation_id}", responses=CONVERSATION_ERRORS)
+def rename_conversation(
+    conversation_id: UUID,
+    payload: ConversationRename,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> ConversationSummary:
+    """Enregistre le titre modifié et retourne l’entrée d’historique actualisée."""
+    query = (
+        update(Conversation)
+        .where(owned_conversation(conversation_id, user.id))
+        .values(title=payload.title)
+        .returning(Conversation)
+    )
+    conversation = session.scalar(query)
+    if conversation is None:
+        raise conversation_not_found()
+    result = ConversationSummary.model_validate(conversation)
+    session.commit()
+    return result
 
 
 @router.delete(

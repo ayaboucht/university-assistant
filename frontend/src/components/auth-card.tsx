@@ -21,7 +21,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
       </header>
 
       <div className="flex flex-1 items-center justify-center px-4 pb-16">
-        <section className="w-full max-w-md rounded-3xl bg-white/95 p-6 shadow-2xl sm:p-10">
+        <section data-surface="panel" className="w-full max-w-md rounded-3xl border border-white/70 bg-white p-6 sm:p-10">
           {children}
         </section>
       </div>

@@ -1,0 +1,94 @@
+.emsi-depth {
+  --surface-border: rgb(54 128 90 / 23%);
+  --surface-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 90%),
+    0 2px 3px rgb(12 60 40 / 8%),
+    0 14px 28px -13px rgb(12 60 40 / 33%);
+  --surface-inset: inset 0 2px 5px rgb(12 60 40 / 9%), 0 1px 0 rgb(255 255 255 / 85%);
+  --green-highlight: inset 0 1px 0 rgb(255 255 255 / 22%);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.emsi-depth :where([data-surface="panel"], [data-surface="card"], [data-surface="message"]) {
+  border-color: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
+.emsi-depth :where([data-surface="panel"], [data-surface="card"]) {
+  background-image: linear-gradient(145deg, #fff 24%, #f4faf7);
+}
+
+.emsi-depth :where([data-surface="message"]) {
+  background-image: linear-gradient(145deg, rgb(255 255 255 / 44%), transparent 75%);
+}
+
+.emsi-depth :where([data-surface="toolbar"]) {
+  background-image: linear-gradient(165deg, #fff 5%, #f0faf4 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 4px 12px -7px rgb(12 60 40 / 34%);
+}
+
+.emsi-depth :where([data-surface="sidebar"], [data-surface="banner"]) {
+  background-image:
+    radial-gradient(ellipse at 0% 0%, rgb(147 227 177 / 23%), transparent 64%),
+    linear-gradient(145deg, #117448, #08482e);
+}
+
+.emsi-depth :where([data-surface="sidebar"]) {
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 14%), 3px 0 14px rgb(12 60 40 / 12%);
+}
+
+.emsi-depth :where(
+  [data-surface="sidebar"] [aria-current="page"],
+  [data-surface="sidebar"] [aria-current="true"],
+  [data-surface="sidebar-control"]
+) {
+  box-shadow: var(--green-highlight), 0 3px 8px rgb(4 32 20 / 17%);
+}
+
+.emsi-depth :where([data-surface="inset"]) {
+  box-shadow: var(--surface-inset);
+}
+
+.emsi-depth :where([data-surface="tile"]) {
+  box-shadow: var(--green-highlight), 0 3px 8px rgb(12 60 40 / 15%);
+}
+
+.emsi-depth :where([data-surface="primary"]):enabled {
+  background-image: linear-gradient(150deg, #17764b, #0a5937);
+  box-shadow: var(--green-highlight), 0 2px 0 #06462b, 0 6px 12px rgb(12 60 40 / 25%);
+}
+
+.emsi-depth :where([data-surface="card"], [data-surface="primary"]) {
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, opacity 160ms ease;
+}
+
+@media (hover: hover) {
+  .emsi-depth :where([data-surface="card"]):enabled:hover {
+    transform: translateY(-3px);
+    border-color: rgb(42 134 84 / 50%);
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 4px 8px rgb(12 60 40 / 10%),
+      0 18px 34px -13px rgb(12 60 40 / 35%);
+  }
+}
+
+.emsi-depth :where([data-surface="card"], [data-surface="primary"]):enabled:active {
+  transform: translateY(1px);
+  box-shadow: var(--surface-inset);
+}
+
+.emsi-depth :where([data-surface="card"], [data-surface="primary"]):focus-visible {
+  outline: 2px solid #167849;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emsi-depth :where([data-surface="card"], [data-surface="primary"]) {
+    transition: none;
+  }
+
+  .emsi-depth :where([data-surface="card"], [data-surface="primary"]):enabled:is(:hover, :active) {
+    transform: none;
+  }
+}

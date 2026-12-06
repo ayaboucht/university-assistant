@@ -111,7 +111,7 @@ export function DocumentsPanel() {
 
   return (
     <div className="space-y-6">
-      <form onSubmit={upload} className="space-y-4 rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm">
+      <form onSubmit={upload} data-surface="panel" className="space-y-4 rounded-2xl border border-emerald-100 bg-white p-5">
         <label className="block space-y-2">
           <span className="block font-semibold">Fichier PDF ou TXT</span>
           <input
@@ -128,18 +128,18 @@ export function DocumentsPanel() {
             {METADATA.map(({ name, label, type }) => (
               <label key={name} className="flex flex-col gap-1 text-sm">
                 {label}
-                <input name={name} type={type} className="rounded-lg border border-gray-300 px-2 py-1.5 outline-emsi" />
+                <input name={name} type={type} data-surface="inset" className="rounded-lg border border-gray-300 px-2 py-1.5 outline-emsi" />
               </label>
             ))}
           </div>
         </details>
-        <button type="submit" disabled={loading || busy} className="rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50">
+        <button type="submit" data-surface="primary" disabled={loading || busy} className="rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50">
           Importer
         </button>
       </form>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="rounded-xl bg-emsi-light p-3 text-sm text-emsi-dark">{notice}</p>}
-      <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
+      <section data-surface="panel" className="overflow-hidden rounded-2xl border border-emerald-100 bg-white">
         <div className="flex items-center justify-between gap-3 border-b border-emerald-100 px-5 py-3">
           <h2 className="font-semibold">Documents importés</h2>
           <button type="button" onClick={refresh} disabled={loading || busy} className="rounded-lg px-2 py-1 text-sm font-semibold text-emsi hover:bg-emsi-light disabled:opacity-50">

@@ -41,6 +41,7 @@ export function useBackendChat(): ChatContextValue {
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selection = useRef<AbortController | null>(null);
+  const isBusy = isLoading || isSelecting || isMutating;
 
   const loadHistory = useCallback((signal?: AbortSignal) => {
     return requestApi<components["schemas"]["ConversationSummary"][]>(
@@ -137,33 +138,77 @@ export function useBackendChat(): ChatContextValue {
     }));
   }
 
+  async function generateDemoAnswer(id: string, answerId: string) {
+    setIsStreaming(true);
+    try {
+      const result = await streamMockAnswer(
+        (partial) => updateDemoAnswer(id, answerId, { content: partial }),
+        { stream: getSettings().streamAnswers },
+      );
+      updateDemoAnswer(id, answerId, { content: result.text, sources: result.sources });
+    } finally {
+      setIsStreaming(false);
+    }
+  }
+
   async function sendMessage(text: string): Promise<boolean> {
     const content = text.trim();
-    if (!content || isLoading || isSelecting || isMutating) {
+    if (!content || isBusy) {
       return false;
     }
     setIsMutating(true);
     setError(null);
     try {
       const { id } = activeConversation ?? await createConversation(content);
-      const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, sources: [] };
+      const userMessage: ChatMessage = {
+        id: crypto.randomUUID(), role: "user", content, sources: [], editable: true,
+      };
       const answer: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content: "", sources: [] };
       setDemoMessages((current) => ({
         ...current,
         [id]: [...(current[id] ?? []), userMessage, answer],
       }));
-      setIsStreaming(true);
-      const result = await streamMockAnswer(
-        (partial) => updateDemoAnswer(id, answer.id, { content: partial }),
-        { stream: getSettings().streamAnswers },
-      );
-      updateDemoAnswer(id, answer.id, { content: result.text, sources: result.sources });
+      await generateDemoAnswer(id, answer.id);
       return true;
     } catch (failure) {
       setError(errorMessage(failure));
       return false;
     } finally {
-      setIsStreaming(false);
+      setIsMutating(false);
+    }
+  }
+
+  async function editMessage(messageId: string, text: string): Promise<boolean> {
+    const content = text.trim();
+    if (!content || !activeConversation || isBusy) {
+      return false;
+    }
+    const { id } = activeConversation;
+    const previous = demoMessages[id] ?? [];
+    const index = previous.findIndex((message) => message.id === messageId && message.editable);
+    const question = previous[index];
+    const answer = previous[index + 1];
+    if (!question || answer?.role !== "assistant") {
+      return false;
+    }
+    if (content === question.content) {
+      return true;
+    }
+
+    const updated = [...previous];
+    updated[index] = { ...question, content };
+    updated[index + 1] = { ...answer, content: "", sources: [] };
+    setIsMutating(true);
+    setError(null);
+    setDemoMessages((current) => ({ ...current, [id]: updated }));
+    try {
+      await generateDemoAnswer(id, answer.id);
+      return true;
+    } catch (failure) {
+      setDemoMessages((current) => ({ ...current, [id]: previous }));
+      setError(errorMessage(failure));
+      return false;
+    } finally {
       setIsMutating(false);
     }
   }
@@ -176,14 +221,47 @@ export function useBackendChat(): ChatContextValue {
     ));
   }
 
-  async function deleteConversation(id: string) {
+  async function renameConversation(id: string, title: string): Promise<boolean> {
+    if (isBusy) {
+      return false;
+    }
+    setIsMutating(true);
+    setError(null);
+    try {
+      const summary = await requestApi<components["schemas"]["ConversationSummary"]>(
+        `${CONVERSATIONS_PATH}/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title }),
+        },
+      );
+      setConversations((current) => [summary, ...current.filter((item) => item.id !== id)]);
+      setActiveConversation((current) =>
+        current?.id === id ? { ...current, title: summary.title } : current,
+      );
+      return true;
+    } catch (failure) {
+      setError(errorMessage(failure));
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  }
+
+  async function deleteConversation(id: string): Promise<boolean> {
+    if (isBusy) {
+      return false;
+    }
     setIsMutating(true);
     setError(null);
     try {
       await removeConversation(id);
       removeFromHistory(new Set([id]));
+      return true;
     } catch (failure) {
       setError(errorMessage(failure));
+      return false;
     } finally {
       setIsMutating(false);
     }
@@ -218,13 +296,15 @@ export function useBackendChat(): ChatContextValue {
       messages: [...activeConversation.messages, ...(demoMessages[activeConversation.id] ?? [])],
     },
     isLoading,
-    isBusy: isLoading || isSelecting || isMutating,
+    isBusy,
     isStreaming,
     error,
     reloadHistory,
     startNewConversation,
     selectConversation,
     sendMessage,
+    editMessage,
+    renameConversation,
     deleteConversation,
     clearConversations,
   };

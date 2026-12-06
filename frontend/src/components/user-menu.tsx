@@ -58,7 +58,8 @@ export function UserMenu({ session }: { session: Session }) {
       {isOpen && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-72 rounded-2xl border border-emerald-100 bg-white p-2 shadow-xl shadow-emerald-900/10"
+          data-surface="panel"
+          className="absolute right-0 mt-2 w-72 rounded-2xl border border-emerald-100 bg-white p-2"
         >
           <div className="flex items-center gap-3 border-b border-gray-100 px-3 pt-2 pb-3">
             <UserAvatar email={session.email} size="md" />

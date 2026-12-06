@@ -19,7 +19,7 @@ function SettingsCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-3xl border border-emerald-100 bg-white p-6 shadow-sm">
+    <section data-surface="panel" className="rounded-3xl border border-emerald-100 bg-white p-6">
       <h2 className="text-lg font-bold">{title}</h2>
       <div className="mt-2 divide-y divide-gray-100">{children}</div>
     </section>
@@ -43,6 +43,7 @@ function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
       <button
         type="button"
         role="switch"
+        data-surface="inset"
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
@@ -85,6 +86,7 @@ export function SettingsPanel() {
           <div
             role="radiogroup"
             aria-label="Taille du texte"
+            data-surface="inset"
             className="flex shrink-0 rounded-xl bg-gray-100 p-1"
           >
             {TEXT_SIZES.map(({ value, label }) => (

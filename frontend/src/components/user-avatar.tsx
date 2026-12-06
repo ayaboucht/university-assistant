@@ -19,6 +19,7 @@ export function UserAvatar({ email, size = "sm" }: UserAvatarProps) {
   return (
     <span
       aria-hidden="true"
+      data-surface="tile"
       className={`flex shrink-0 items-center justify-center rounded-full bg-linear-to-br from-emsi to-emsi-dark font-bold text-white ${SIZE_CLASSES[size]}`}
     >
       {letters}
