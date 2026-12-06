@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .auth import dev_router, router
 from .config import DEVELOPMENT_ENV, Settings
@@ -21,6 +22,8 @@ from .errors import (
     ErrorResponse,
     api_error_handler,
     database_unavailable,
+    http_error_handler,
+    unexpected_error_handler,
     validation_error_handler,
 )
 from .responses import Utf8JsonResponse
@@ -60,11 +63,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=config.app_name,
         lifespan=lifespan,
         default_response_class=Utf8JsonResponse,
+        responses={HTTPStatus.INTERNAL_SERVER_ERROR: {"model": ErrorResponse}},
     )
     application.state.settings = config
     application.state.database_engine = engine
     application.add_exception_handler(ApiError, api_error_handler)
+    application.add_exception_handler(StarletteHTTPException, http_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
+    application.add_exception_handler(Exception, unexpected_error_handler)
     application.include_router(router)
     application.include_router(conversations_router)
     application.include_router(documents_router)
