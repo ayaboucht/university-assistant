@@ -16,6 +16,10 @@ MAX_FAILED_ATTEMPTS = 5
 LOCK_DURATION = timedelta(minutes=5)
 
 
+class ExistingAccountError(ValueError):
+    """Signale qu’un compte utilise déjà l’adresse choisie."""
+
+
 def create_local_account(
     session: Session,
     settings: Settings,
@@ -44,7 +48,7 @@ def create_local_account(
     )
     user_id = session.scalar(query)
     if user_id is None:
-        raise ValueError("Un compte existe déjà pour cette adresse.")
+        raise ExistingAccountError("Un compte existe déjà pour cette adresse.")
     return user_id
 
 

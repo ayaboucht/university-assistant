@@ -28,6 +28,7 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "Retrouver et supprimer tes conversations",
     "Importer et gérer les documents du corpus",
     "Suivre l’état d’indexation des documents",
+    "Inviter des étudiants et des administrateurs",
   ],
 };
 

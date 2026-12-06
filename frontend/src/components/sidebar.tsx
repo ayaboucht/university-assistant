@@ -31,7 +31,10 @@ export function Sidebar({ session }: SidebarProps) {
       <nav className="flex flex-col gap-1">
         <NavLink href="/chat" label="Assistant" />
         {session.role === "admin" && (
-          <NavLink href="/admin/documents" label="Documents" />
+          <>
+            <NavLink href="/admin/documents" label="Documents" />
+            <NavLink href="/admin/comptes" label="Comptes" />
+          </>
         )}
       </nav>
 

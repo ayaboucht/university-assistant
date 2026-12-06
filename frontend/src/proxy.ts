@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { SESSION_COOKIE } from "@/lib/auth-shared";
 
-const PUBLIC_PATHS = ["/login", "/auth/microsoft/login", "/auth/callback"];
+const PUBLIC_PATHS = ["/login", "/register", "/auth/microsoft/login", "/auth/callback"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

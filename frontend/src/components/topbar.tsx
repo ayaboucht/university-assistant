@@ -9,6 +9,7 @@ import type { Session } from "@/lib/auth-shared";
 const PAGE_TITLES: Record<string, string> = {
   "/chat": "Assistant",
   "/admin/documents": "Gestion des documents",
+  "/admin/comptes": "Comptes",
   "/profil": "Mon profil",
   "/parametres": "Paramètres",
 };

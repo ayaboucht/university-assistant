@@ -6,6 +6,7 @@ from .conversation import Conversation
 from .document import Document, DocumentStatus
 from .message import Message, MessageRole
 from .microsoft_auth import microsoft_codes, microsoft_flows
+from .registration import registration_invitations, registration_setup
 from .user import User, UserRole
 
 __all__ = [
@@ -20,4 +21,6 @@ __all__ = [
     "UserRole",
     "microsoft_codes",
     "microsoft_flows",
+    "registration_invitations",
+    "registration_setup",
 ]

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     frontend_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:3000")
     allowed_domains: str = "emsi-edu.ma"
     admin_emails: str = ""
+    admin_setup_code: SecretStr | None = None
 
     @property
     def dev_login_available(self) -> bool:

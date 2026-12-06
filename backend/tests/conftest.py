@@ -24,6 +24,8 @@ from app.models import (
     User,
     microsoft_codes,
     microsoft_flows,
+    registration_invitations,
+    registration_setup,
 )
 
 
@@ -52,7 +54,13 @@ def db_engine() -> Iterator[Engine]:
         Message.__table__,
         Document.__table__,
     )
-    for source in (*models, microsoft_flows, microsoft_codes):
+    for source in (
+        *models,
+        microsoft_flows,
+        microsoft_codes,
+        registration_invitations,
+        registration_setup,
+    ):
         table = source.to_metadata(metadata)
         if source is Message.__table__:
             table.c.sources.type = JSON()
@@ -74,6 +82,7 @@ def settings() -> Settings:
         dev_login_enabled=True,
         database_url=None,
         jwt_secret=SecretStr("x" * 32),
+        admin_setup_code=None,
     )
 
 
