@@ -21,6 +21,7 @@ REGISTER = "/auth/register"
 PROMOTE = "/admin/users/promotions"
 STUDENT = "nouvelle-etudiante@emsi-edu.ma"
 OTHER = "autre-etudiante@emsi-edu.ma"
+ACADEMIC_ADMIN = "responsable-assistant@emsi-edu.ma"
 PASSWORD = "Éc0le!42"
 
 
@@ -87,6 +88,31 @@ def test_verified_academic_address_can_register_without_an_admin(
     assert (profile["email"], profile["role"]) == (STUDENT, "student")
     assert client.get("/documents", headers=headers).status_code == HTTPStatus.FORBIDDEN
     assert client.post(REGISTER, json=payload).status_code == HTTPStatus.FORBIDDEN
+
+
+def test_configured_admin_requires_the_code_sent_to_their_own_mailbox(
+    client: TestClient,
+    settings: Settings,
+    signup: Callable[[str], dict[str, str]],
+) -> None:
+    """Le premier admin est créé avec l’adresse approuvée et vérifiée."""
+    settings.env = "prod"
+    settings.admin_emails = f" {OTHER}, {ACADEMIC_ADMIN.upper()} "
+    student = signup(STUDENT)
+    wrong_code = client.post(REGISTER, json={**student, "email": ACADEMIC_ADMIN})
+    assert wrong_code.status_code == HTTPStatus.FORBIDDEN
+
+    for email, expected_role, access in (
+        (STUDENT, "student", HTTPStatus.FORBIDDEN),
+        (ACADEMIC_ADMIN, "admin", HTTPStatus.OK),
+    ):
+        payload = student if email == STUDENT else signup(email)
+        result = client.post(REGISTER, json=payload)
+        assert result.status_code == HTTPStatus.CREATED
+        headers = authorization(result.json()["access_token"])
+        profile = client.get("/auth/me", headers=headers).json()
+        assert (profile["email"], profile["role"]) == (email, expected_role)
+        assert client.get("/documents", headers=headers).status_code == access
 
 
 def test_send_frequency_and_expiration(

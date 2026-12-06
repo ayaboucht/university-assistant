@@ -114,10 +114,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request Student Code
+         * Request Registration Code
          * @description Envoie un code temporaire à une boîte académique qui peut s’inscrire.
          */
-        post: operations["request_student_code_auth_register_code_post"];
+        post: operations["request_registration_code_auth_register_code_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -904,7 +904,7 @@ export interface operations {
             };
         };
     };
-    request_student_code_auth_register_code_post: {
+    request_registration_code_auth_register_code_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -14,9 +14,9 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .academic_email import EMAIL_MAX_LENGTH, academic_email
+from .academic_email import EMAIL_MAX_LENGTH, academic_email, configured_values
 from .auth import AUTH_PREFIX, AUTH_TAG, TokenResponse, UserResponse
-from .config import Settings
+from .config import DEVELOPMENT_ENV, Settings
 from .db import get_db
 from .dependencies import get_settings, require_admin
 from .errors import ApiError, ErrorResponse
@@ -136,8 +136,12 @@ def claim_invitation(
 ) -> UserRole | None:
     """Consomme le code associé à l’adresse et récupère le rôle enregistré."""
     submitted_hash = code_hash(code)
-    if settings.admin_setup_code and compare_digest(
-        submitted_hash, code_hash(settings.admin_setup_code.get_secret_value())
+    if (
+        settings.env == DEVELOPMENT_ENV
+        and settings.admin_setup_code
+        and compare_digest(
+            submitted_hash, code_hash(settings.admin_setup_code.get_secret_value())
+        )
     ):
         return claim_first_admin(session, now)
     invitation = (
@@ -154,10 +158,8 @@ def claim_invitation(
     return session.scalar(invitation)
 
 
-def claim_student_code(
-    session: Session, address: str, code: str, now: datetime
-) -> UserRole:
-    """Consomme un code reçu par e-mail et attribue le rôle étudiant."""
+def claim_email_code(session: Session, address: str, code: str, now: datetime) -> None:
+    """Consomme le code valide que cette adresse a reçu par e-mail."""
     claim = (
         delete(student_registration_codes)
         .where(
@@ -169,7 +171,6 @@ def claim_student_code(
     )
     if session.scalar(claim) is None:
         raise invalid_invitation()
-    return UserRole.STUDENT
 
 
 def reserve_email_code(
@@ -203,7 +204,7 @@ def reserve_email_code(
         HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
     },
 )
-def request_student_code(
+def request_registration_code(
     payload: RegistrationEmail,
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_db)],
@@ -258,7 +259,12 @@ def register(
     now = datetime.now(UTC)
     role = claim_invitation(session, settings, address, code, now)
     if role is None:
-        role = claim_student_code(session, address, code, now)
+        claim_email_code(session, address, code, now)
+        role = (
+            UserRole.ADMIN
+            if address in configured_values(settings.admin_emails)
+            else UserRole.STUDENT
+        )
     try:
         user_id = create_local_account(
             session, settings, email=address, password=password, role=role

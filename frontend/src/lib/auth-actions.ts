@@ -34,7 +34,7 @@ export async function loginWithPassword(
   redirect("/chat");
 }
 
-async function requestStudentCode(email: string): Promise<RegistrationState> {
+async function requestRegistrationCode(email: string): Promise<RegistrationState> {
   try {
     const response = await fetchBackend("/auth/register/code", {
       method: "POST",
@@ -59,7 +59,7 @@ export async function registerAccount(
     return { ...state, error: "Renseigne ton adresse académique." };
   }
   if (form.get("intent") === "send-code") {
-    const result = await requestStudentCode(email);
+    const result = await requestRegistrationCode(email);
     return { ...state, ...result, error: result.error };
   }
 

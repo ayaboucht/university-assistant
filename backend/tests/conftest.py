@@ -84,6 +84,7 @@ def settings() -> Settings:
         dev_login_enabled=True,
         database_url=None,
         jwt_secret=SecretStr("x" * 32),
+        admin_emails="",
         admin_setup_code=None,
         smtp_host="",
         smtp_from="",

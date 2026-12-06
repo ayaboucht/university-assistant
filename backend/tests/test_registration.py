@@ -60,6 +60,16 @@ def test_setup_code_can_create_only_one_admin(
     assert response.json()["code"] == "INVALID_INVITATION"
 
 
+def test_setup_code_is_rejected_in_production(
+    client: TestClient, settings: Settings, setup_code: str
+) -> None:
+    """Un déploiement ignore le code d’essai même si la variable est présente."""
+    settings.env = "prod"
+    response = client.post(REGISTER, json=registration(ADMIN, setup_code))
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    assert response.json()["code"] == "INVALID_INVITATION"
+
+
 @pytest.mark.parametrize("role", ["student", "admin"])
 def test_registration_uses_invited_role(
     client: TestClient, admin_headers: dict[str, str], role: str

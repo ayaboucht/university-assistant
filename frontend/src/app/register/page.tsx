@@ -14,7 +14,7 @@ export default async function RegisterPage() {
     <AuthCard>
       <h1 className="text-center text-3xl font-bold text-emsi">Créer un compte</h1>
       <p className="mt-2 mb-6 text-center text-sm text-muted">
-        Reçois un code sur ton adresse académique pour créer ton compte étudiant.
+        Reçois un code sur ton adresse académique pour créer ton compte.
       </p>
       <RegisterForm />
       <p className="mt-4 text-center text-sm text-muted">
