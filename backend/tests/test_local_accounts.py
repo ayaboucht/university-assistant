@@ -20,7 +20,7 @@ from app.security import issue_token, signing_key
 LOGIN = "/auth/login"
 STUDENT = "validation-locale@emsi-edu.ma"
 ADMIN = "responsable-local@emsi-edu.ma"
-TEST_PASSWORD = "Révisions EMSI de test 2026"
+TEST_PASSWORD = "Éc0le!42"
 
 
 def provision(
@@ -139,6 +139,20 @@ def test_provisioning_preserves_existing_account(
     with Session(db_engine) as session:
         user = session.scalar(select(User).where(User.email == STUDENT))
         assert user is not None and user.role == UserRole.STUDENT
+
+
+def test_provisioning_rejects_a_seven_character_password(
+    db_engine: Engine, settings: Settings
+) -> None:
+    """Refuse les mots de passe sous le minimum de huit caractères."""
+    with Session(db_engine) as session, pytest.raises(ValueError, match="de 8 à"):
+        create_local_account(
+            session,
+            settings,
+            email=STUDENT,
+            password=TEST_PASSWORD[:-1],
+            role=UserRole.STUDENT,
+        )
 
 
 def test_dev_login_is_disabled_by_default() -> None:
