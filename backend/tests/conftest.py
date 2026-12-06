@@ -69,7 +69,12 @@ def db_engine() -> Iterator[Engine]:
 @pytest.fixture
 def settings() -> Settings:
     """Configure le JWT de test indépendamment du fichier local."""
-    return Settings(env="dev", database_url=None, jwt_secret=SecretStr("x" * 32))
+    return Settings(
+        env="dev",
+        dev_login_enabled=True,
+        database_url=None,
+        jwt_secret=SecretStr("x" * 32),
+    )
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from .academic_email import academic_email
 from .config import Settings
 from .db import get_db
 from .errors import ApiError
@@ -35,10 +36,16 @@ def get_token_subject(
 def get_current_user(
     subject: Annotated[UUID, Depends(get_token_subject)],
     session: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> User:
     """Charge le compte authentifié et vérifie son état actuel."""
     user = session.get(User, subject)
     if user is None:
+        raise authentication_required()
+    if (
+        not settings.dev_login_available
+        and academic_email(user.email, settings) is None
+    ):
         raise authentication_required()
     if not user.is_active:
         raise ApiError(

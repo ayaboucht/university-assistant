@@ -31,7 +31,9 @@ TEST_SECRET = SecretStr("x" * 32)
 @pytest.fixture
 def settings() -> Settings:
     """Prépare une configuration de test indépendante du fichier local."""
-    return Settings(env="dev", database_url=None, jwt_secret=TEST_SECRET)
+    return Settings(
+        env="dev", dev_login_enabled=True, database_url=None, jwt_secret=TEST_SECRET
+    )
 
 
 @pytest.fixture
@@ -122,7 +124,14 @@ def test_dev_login_and_me(
 
 def test_dev_login_is_unavailable_outside_dev() -> None:
     """Vérifie que la connexion fictive est absente en production."""
-    app = create_app(Settings(env="prod", database_url=None, jwt_secret=TEST_SECRET))
+    app = create_app(
+        Settings(
+            env="prod",
+            dev_login_enabled=True,
+            database_url=None,
+            jwt_secret=TEST_SECRET,
+        )
+    )
     with TestClient(app) as client:
         response = client.post(LOGIN_PATH, json={"role": UserRole.ADMIN.value})
 

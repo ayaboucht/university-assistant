@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .auth import dev_router, router
-from .config import DEVELOPMENT_ENV, Settings
+from .config import Settings
 from .conversations import router as conversations_router
 from .db import database_url
 from .documents import router as documents_router
@@ -45,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         create_engine(
             database_url(config),
             pool_pre_ping=True,
+            hide_parameters=True,
             connect_args={"connect_timeout": DATABASE_TIMEOUT_SECONDS},
         )
         if config.database_url
@@ -76,7 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(microsoft_router)
     application.include_router(conversations_router)
     application.include_router(documents_router)
-    if config.env == DEVELOPMENT_ENV:
+    if config.dev_login_available:
         application.include_router(dev_router)
 
     @application.get(

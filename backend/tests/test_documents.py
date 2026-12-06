@@ -34,6 +34,7 @@ def settings(tmp_path: Path) -> Settings:
     """Stocke les fichiers dans un répertoire propre à chaque test."""
     return Settings(
         env="dev",
+        dev_login_enabled=True,
         database_url=None,
         jwt_secret=SecretStr("x" * 32),
         upload_dir=tmp_path / "uploads",

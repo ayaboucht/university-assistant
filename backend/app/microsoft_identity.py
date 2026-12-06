@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from .academic_email import academic_email, configured_values
 from .config import Settings
 from .errors import ApiError
 from .models import User, UserRole
@@ -35,11 +36,6 @@ def academic_account_required() -> ApiError:
     )
 
 
-def configured_values(values: str) -> set[str]:
-    """Lit une liste d’adresses ou de domaines séparés par des virgules."""
-    return {item.strip().casefold() for item in values.split(",") if item.strip()}
-
-
 def claim_text(claims: dict[str, object], key: str) -> str | None:
     """Lit une valeur texte du profil Microsoft."""
     value = claims.get(key)
@@ -63,15 +59,11 @@ def academic_identity(
     ):
         raise academic_account_required()
 
-    address = (
-        claim_text(claims, "email") or claim_text(claims, "preferred_username") or ""
-    ).casefold()
-    username, separator, domain = address.partition("@")
-    if (
-        not username
-        or not separator
-        or domain not in configured_values(settings.allowed_domains)
-    ):
+    address = academic_email(
+        claim_text(claims, "email") or claim_text(claims, "preferred_username") or "",
+        settings,
+    )
+    if address is None:
         raise academic_account_required()
 
     name = claim_text(claims, "name")

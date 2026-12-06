@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     )
 
     env: str = "prod"
+    dev_login_enabled: bool = False
     app_name: str = "Assistant IA EMSI"
     database_url: str | None = None
     jwt_secret: SecretStr | None = None
@@ -34,3 +35,8 @@ class Settings(BaseSettings):
     frontend_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:3000")
     allowed_domains: str = "emsi-edu.ma"
     admin_emails: str = ""
+
+    @property
+    def dev_login_available(self) -> bool:
+        """Indique si les comptes fictifs de test sont autorisés."""
+        return self.env == DEVELOPMENT_ENV and self.dev_login_enabled

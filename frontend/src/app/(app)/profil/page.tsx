@@ -48,7 +48,7 @@ export default async function ProfilePage() {
                 <BadgeCheck size={16} />
                 Mode de connexion
               </dt>
-              <dd className="mt-1 font-semibold">Compte Microsoft EMSI</dd>
+              <dd className="mt-1 font-semibold">Compte académique EMSI</dd>
             </div>
           </dl>
 

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
 
+import { LoginForm } from "@/components/login-form";
 import { getSession } from "@/lib/session";
 
 const BACKGROUND = "var(--login-overlay), url('/images/login_bg.png')";
@@ -64,16 +65,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             Ton assistant pour la vie universitaire
           </p>
 
-          <form action="/auth/microsoft/login">
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-emsi px-4 py-3 font-semibold text-white transition hover:bg-emsi-dark"
-            >
-              Se connecter avec Microsoft
-            </button>
-          </form>
+          <LoginForm />
           <p className="mt-4 text-center text-sm text-muted">
-            Réservé aux comptes académiques @emsi-edu.ma
+            Utilise ton adresse académique et le mot de passe créé pour l’assistant.
           </p>
 
           {loginError && (

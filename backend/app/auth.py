@@ -1,4 +1,4 @@
-"""Routes de connexion de développement et de consultation du profil."""
+"""Routes de connexion et de consultation du profil."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -6,17 +6,20 @@ from http import HTTPStatus
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from .academic_email import EMAIL_MAX_LENGTH
 from .config import Settings
 from .db import get_db
 from .dependencies import get_current_user, get_settings
 from .errors import ApiError, ErrorResponse
+from .local_accounts import password_user
 from .models import User, UserRole
+from .passwords import PASSWORD_MAX_LENGTH
 from .security import issue_token, signing_key
 
 AUTH_PREFIX = "/auth"
@@ -47,6 +50,13 @@ class DevLoginRequest(BaseModel):
     """Sélectionne un compte de développement par son rôle."""
 
     role: UserRole
+
+
+class PasswordLoginRequest(BaseModel):
+    """Identifiants saisis dans le formulaire de connexion locale."""
+
+    email: str = Field(min_length=1, max_length=EMAIL_MAX_LENGTH)
+    password: SecretStr = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
 
 class TokenResponse(BaseModel):
@@ -112,6 +122,37 @@ def dev_login(
     access_token = issue_token(user, settings, key)
     session.commit()
     return TokenResponse(access_token=access_token)
+
+
+@router.post(
+    "/login",
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
+    },
+)
+def login(
+    payload: PasswordLoginRequest,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_db)],
+) -> TokenResponse:
+    """Authentifie un compte créé par l’équipe et renvoie son JWT."""
+    key = signing_key(settings)
+    user = password_user(
+        session, settings, payload.email, payload.password.get_secret_value()
+    )
+    if user is None:
+        raise ApiError(
+            HTTPStatus.UNAUTHORIZED,
+            "Adresse académique ou mot de passe incorrect. Après plusieurs essais, attends quelques minutes.",
+            "INVALID_CREDENTIALS",
+        )
+    token = issue_token(user, settings, key)
+    session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return TokenResponse(access_token=token)
 
 
 @router.get(
