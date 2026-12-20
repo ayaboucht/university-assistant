@@ -1,0 +1,7 @@
+question,expected_document,type
+Quelles matières sont évaluées au semestre 2 en 4IIR CIR ?,planning_examens_extrait.txt,couverte
+Quand se déroulent les examens du semestre 2 ?,planning_examens_extrait.txt,couverte
+Quels modules sont disponibles sur CrossKnowledge ?,guide_crossknowledge.txt,couverte
+Quel est le prix de la cantine universitaire ?,,sans_reponse
+Comment s'inscrire au concours de bourse ?,,sans_reponse
+Quelle est la capitale de la France ?,,sans_reponse
