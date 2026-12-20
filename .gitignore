@@ -26,6 +26,8 @@ data/index/*
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.scannerwork/
+backend/coverage.xml
 
 # IDE
 .vscode/

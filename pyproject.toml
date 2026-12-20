@@ -24,12 +24,41 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "ruff"
+    "ruff",
+    "black",
+    "pytest-cov"
 ]
 
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+exclude = [
+    "venv",
+    ".venv",
+    "backend/alembic/versions",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle (erreurs PEP 8)
+    "W",   # pycodestyle (avertissements PEP 8)
+    "F",   # Pyflakes (imports inutilisés, variables non définies...)
+    "I",   # isort (tri automatique des imports)
+    "B",   # flake8-bugbear (bugs fréquents en Python)
+    "UP",  # pyupgrade (syntaxe moderne Python 3.11+)
+    "S",   # flake8-bandit (vérifications de sécurité de base)
+]
+ignore = [
+    "E501",  # Laisse Black gérer le découpage des lignes trop longues
+    "B008",  # Autorise Depends() / Query() dans les signatures FastAPI
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]          # Autorise l'utilisation de `assert` dans pytest
+"backend/tests/**" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

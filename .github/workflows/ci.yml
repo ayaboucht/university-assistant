@@ -1,0 +1,83 @@
+name: CI — Qualité, Tests et Build
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  backend-quality-and-tests:
+    name: Backend — Ruff, Black & Pytest
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Installer les dépendances backend et outils qualité
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./backend[dev]" black pytest-cov ruff
+
+      - name: Vérifier le lint (Ruff)
+        run: ruff check backend/app backend/tests tests/unit/test_corpus_index.py
+
+      - name: Vérifier le formatage (Black)
+        run: black --check backend/app backend/tests tests/unit/test_corpus_index.py
+
+      - name: Exécuter les tests backend avec couverture
+        working-directory: backend
+        run: pytest --cov=app --cov-report=term-missing
+
+      - name: Vérifier le référentiel documentaire (corpus)
+        run: pytest tests/unit/test_corpus_index.py
+
+  frontend-lint-and-build:
+    name: Frontend — ESLint & Next.js Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Vérifier le lint (ESLint)
+        run: npm run lint
+
+      - name: Vérifier le build de production
+        run: npm run build
+
+  docker-compose-validate:
+    name: DevOps — Validation Docker Compose
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Valider docker-compose.yml
+        env:
+          JWT_SECRET: ci-validation-secret-placeholder
+        run: docker compose config > /dev/null
