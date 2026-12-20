@@ -4,12 +4,43 @@ Idée clé pour les tableaux : un chunk "Vendredi | 14h30 à 16h30" ne veut rien
 On transforme chaque ligne en phrase complète avec son contexte :
   "[Planning examens 4IIR CIR S2] Jour: Mercredi 03 Juin 2026 ; Matière: Systèmes distribués ; Horaire: 14h30 à 16h30"
 """
+import logging
+import shutil
+from functools import lru_cache
 from pathlib import Path
 
 from .ingest import clean, redact_secrets
 from .models import Chunk
 
+log = logging.getLogger(__name__)
 MIN_TEXT = 40  # en dessous : on considère la page comme une image
+_TESS_WIN = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+
+@lru_cache(maxsize=1)
+def ocr_available() -> bool:
+    """True si pytesseract, Tesseract (avec 'fra'), pdf2image et Poppler sont utilisables."""
+    try:
+        import pdf2image  # noqa: F401
+        import pytesseract
+    except ImportError:
+        return False
+    if not shutil.which("tesseract") and Path(_TESS_WIN).exists():
+        pytesseract.pytesseract.tesseract_cmd = _TESS_WIN
+    try:
+        langs = pytesseract.get_languages()
+    except Exception:  # binaire Tesseract introuvable
+        return False
+    return "fra" in langs and shutil.which("pdftoppm") is not None
+
+
+def _ocr_page(pdf_path: str, page_no: int, dpi: int = 300) -> str:
+    import pytesseract
+    from pdf2image import convert_from_path
+
+    img = convert_from_path(pdf_path, dpi=dpi, first_page=page_no, last_page=page_no)[0]
+    img = _remove_grid(img)
+    return pytesseract.image_to_string(img, lang="fra+eng", config="--psm 6")
 
 
 def _remove_grid(img):
@@ -29,15 +60,6 @@ def _remove_grid(img):
     for c in np.where(cols)[0]:
         a[:, max(c - 1, 0) : c + 2] = 255
     return Image.fromarray(a)
-
-
-def _ocr_page(pdf_path: str, page_no: int, dpi: int = 300) -> str:
-    import pytesseract
-    from pdf2image import convert_from_path
-
-    img = convert_from_path(pdf_path, dpi=dpi, first_page=page_no, last_page=page_no)[0]
-    img = _remove_grid(img)
-    return pytesseract.image_to_string(img, lang="fra+eng", config="--psm 6")
 
 
 def _table_to_sentences(table: list[list[str | None]], context: str) -> list[str]:
@@ -85,13 +107,18 @@ def extract_pdf_smart(path: str | Path, category: str | None = None,
     path = str(path)
     name = Path(path).name
     chunks: list[Chunk] = []
-    rep = {"pages": 0, "text": 0, "ocr": 0, "tables": 0, "table_rows": 0}
+    rep = {"pages": 0, "text": 0, "ocr": 0, "ocr_skipped": 0, "tables": 0, "table_rows": 0}
     with pdfplumber.open(path) as pdf:
         for i, page in enumerate(pdf.pages, start=1):
             rep["pages"] += 1
             text = page.extract_text() or ""
             ocr = len(text.strip()) < MIN_TEXT
             if ocr:
+                if not ocr_available():
+                    # OCR indisponible : on ignore cette page au lieu de faire planter l'ingestion
+                    log.warning("OCR indisponible : page %d de %s ignorée", i, name)
+                    rep["ocr_skipped"] += 1
+                    continue
                 text = _ocr_page(path, i)
                 rep["ocr"] += 1
             else:
