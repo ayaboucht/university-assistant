@@ -1,14 +1,23 @@
 from pathlib import Path
 
+import pytest
+
 from emsi_rag import RagService
 from emsi_rag.ingest import build_chunks, sensitive_report, split_text
 
 DATA = Path(__file__).parent.parent / "data"
 
+from emsi_rag.pdf_advanced import ocr_available
+
+needs_ocr = pytest.mark.skipif(not ocr_available(), reason="OCR indisponible (Tesseract / pytesseract / poppler)")
+
 
 def make():
     s = RagService(threshold=0.3)
-    s.ingest_folder(DATA)
+    # uniquement les fichiers de démo (pas data/converted, qui contient les vrais documents)
+    for p in sorted(DATA.iterdir()):
+        if p.is_file() and p.suffix.lower() in (".pdf", ".txt", ".md", ".docx"):
+            s.ingest_file(p, category=p.parent.name)
     return s
 
 
@@ -63,6 +72,7 @@ def test_table_pdf_rows_are_self_contained():
     assert "Mercredi 03 Juin 2026" in row and "17h00" in row  # jour hérité de la cellule fusionnée
 
 
+@needs_ocr
 def test_scanned_pdf_is_ocrd_and_rebuilt():
     from emsi_rag.pdf_advanced import extract_pdf_smart
     ch, rep = extract_pdf_smart(DATA / "demo_scan.pdf")
