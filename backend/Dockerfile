@@ -6,11 +6,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml alembic.ini ./
-COPY app ./app
-COPY alembic ./alembic
+# 1. Dépendances lourdes en cache (PyTorch CPU uniquement pour éviter ~4 Go de CUDA)
+RUN pip install --upgrade pip \
+    && pip install --index-url https://download.pytorch.org/whl/cpu torch \
+    && pip install numpy pypdf python-docx pdfplumber pgvector sentence-transformers
 
-RUN pip install --upgrade pip && pip install .
+# 2. Dépendances du backend en cache (reconstruites uniquement si pyproject.toml change)
+COPY backend/pyproject.toml backend/alembic.ini ./
+RUN mkdir -p app && touch app/__init__.py && pip install . && rm -rf app
+
+# 3. Code applicatif copié en dernier (rebuild en < 1 seconde)
+COPY backend/app ./app
+COPY backend/alembic ./alembic
+COPY rag ./rag
 
 RUN mkdir -p /app/uploads
 

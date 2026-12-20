@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_username: str = ""
     smtp_password: SecretStr | None = None
+    rag_enabled: bool = False
+    rag_embedder: Literal["sentence_transformer", "hashing"] = "sentence_transformer"
+    rag_embedding_model: str = "intfloat/multilingual-e5-small"
+    rag_threshold: float | None = None
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    llm_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    llm_model: str = "gemini-3.5-flash-lite"
 
     @property
     def dev_login_available(self) -> bool:
