@@ -15,10 +15,11 @@ RUN pip install --upgrade pip \
 COPY backend/pyproject.toml backend/alembic.ini ./
 RUN mkdir -p app && touch app/__init__.py && pip install . && rm -rf app
 
-# 3. Code applicatif copié en dernier (rebuild en < 1 seconde)
+# 3. Code applicatif copié en dernier (rebuild en ~1 seconde, sans retélécharger les deps)
 COPY backend/app ./app
 COPY backend/alembic ./alembic
 COPY rag ./rag
+RUN pip install --no-deps .
 
 RUN mkdir -p /app/uploads
 

@@ -120,13 +120,17 @@ def upload_document(
         if rag is not None:
             stored_path = upload_dir / f"{staged.sha256}{staged.extension}"
             try:
-                rag.ingest_file(
+                indexed_count = rag.ingest_file(
                     stored_path,
                     document_name=document.filename,
                     category=document.category,
                 )
-                document.status = DocumentStatus.INDEXED
-                document.error_message = None
+                if indexed_count > 0:
+                    document.status = DocumentStatus.INDEXED
+                    document.error_message = None
+                else:
+                    document.status = DocumentStatus.FAILED
+                    document.error_message = "Aucun texte extractible dans ce document."
             except Exception as error:  # noqa: BLE001
                 document.status = DocumentStatus.FAILED
                 document.error_message = str(error)[:300]

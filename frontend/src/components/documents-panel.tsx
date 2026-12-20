@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { errorMessage, requestApi } from "@/lib/api-response";
@@ -29,6 +30,7 @@ export function DocumentsPanel() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -76,6 +78,7 @@ export function DocumentsPanel() {
       }
     }
     setBusy(true);
+    setUploading(true);
     setError(null);
     setNotice(null);
     try {
@@ -86,6 +89,7 @@ export function DocumentsPanel() {
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
+      setUploading(false);
       setBusy(false);
     }
   }
@@ -133,8 +137,14 @@ export function DocumentsPanel() {
             ))}
           </div>
         </details>
-        <button type="submit" data-surface="primary" disabled={loading || busy} className="rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50">
-          Importer
+        <button
+          type="submit"
+          data-surface="primary"
+          disabled={loading || busy}
+          className="inline-flex items-center gap-2 rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50"
+        >
+          {uploading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {uploading ? "Importation en cours..." : "Importer"}
         </button>
       </form>
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}

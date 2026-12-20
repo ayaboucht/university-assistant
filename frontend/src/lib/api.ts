@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 
 import { SESSION_COOKIE } from "@/lib/auth-shared";
 
-const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 120_000;
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "www-authenticate", "allow"];
 
 type BackendRequest = RequestInit & { duplex?: "half" };

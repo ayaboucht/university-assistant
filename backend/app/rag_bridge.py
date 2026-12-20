@@ -99,10 +99,25 @@ class EmsiRagGateway:
         self, file_path: Path, document_name: str, category: str | None = None
     ) -> int:
         """Copie temporairement le fichier sous son nom réel avant indexation."""
+        from emsi_rag.ingest import build_chunks
+
         with TemporaryDirectory() as tmp_dir:
             named_copy = Path(tmp_dir) / Path(document_name).name
             shutil.copy2(file_path, named_copy)
-            return int(self._service.ingest_file(named_copy, category=category))
+            count = int(self._service.ingest_file(named_copy, category=category))
+            if count == 0:
+                chunks = build_chunks(
+                    named_copy,
+                    category,
+                    self._service.chunk_size,
+                    self._service.chunk_overlap,
+                )
+                if chunks:
+                    self._service.store.add(
+                        chunks, self._service.embedder.embed([c.text for c in chunks])
+                    )
+                    return len(chunks)
+            return count
 
     def delete_document(self, document_name: str) -> None:
         """Supprime les vecteurs associés à ce nom de document."""
