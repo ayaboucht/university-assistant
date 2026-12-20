@@ -1,0 +1,14 @@
+pydantic>=2
+pypdf
+python-docx
+numpy
+# Production (RAG complet) :
+# pymupdf
+# sentence-transformers
+# psycopg[binary]
+# pgvector
+pytest
+pdfplumber
+pytesseract
+pdf2image
+pillow
