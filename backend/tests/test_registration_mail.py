@@ -1,4 +1,4 @@
-"""Tests unitaires de validation et d’envoi SMTP des codes d’inscription."""
+"""Tests unitaires de validation et d’envoi SMTP des messages d’accès."""
 
 from email.headerregistry import Address
 from http import HTTPStatus
@@ -9,7 +9,13 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.errors import ApiError
-from app.registration_mail import mail_sender, send_registration_code
+from app.models import UserRole
+from app.registration_mail import (
+    mail_sender,
+    send_access_request,
+    send_credentials,
+    send_password_reset,
+)
 
 
 def _smtp_settings(**overrides: object) -> Settings:
@@ -24,7 +30,7 @@ def _smtp_settings(**overrides: object) -> Settings:
         "smtp_password": SecretStr("secret-smtp-pass"),
     }
     defaults.update(overrides)
-    return Settings(**defaults)
+    return Settings(_env_file=None, **defaults)
 
 
 @pytest.mark.parametrize(
@@ -73,10 +79,10 @@ def test_mail_sender_returns_valid_sender_address() -> None:
     assert sender == Address(addr_spec="assistant@emsi-edu.ma")
 
 
-def test_send_registration_code_uses_starttls_and_authenticates(
+def test_send_credentials_uses_starttls_and_authenticates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Envoie le code via STARTTLS avec authentification SMTP."""
+    """Envoie les identifiants via STARTTLS avec authentification SMTP."""
     client = MagicMock()
     client.__enter__.return_value = client
     smtp_factory = MagicMock(return_value=client)
@@ -86,17 +92,18 @@ def test_send_registration_code_uses_starttls_and_authenticates(
     sender = mail_sender(settings)
     recipient = Address(addr_spec="etudiant@emsi-edu.ma")
 
-    send_registration_code(settings, sender, recipient, "code-123456")
+    send_credentials(settings, sender, recipient, "provisoire-123", UserRole.STUDENT)
 
     smtp_factory.assert_called_once_with("smtp.emsi-edu.ma", 587, timeout=5)
     client.starttls.assert_called_once()
     client.login.assert_called_once_with("assistant@emsi-edu.ma", "secret-smtp-pass")
     client.send_message.assert_called_once()
     sent_message = client.send_message.call_args.args[0]
-    assert "code-123456" in sent_message.get_content()
+    assert "provisoire-123" in sent_message.get_content()
+    assert sent_message["To"] == recipient.addr_spec
 
 
-def test_send_registration_code_uses_ssl_when_configured(
+def test_send_password_reset_uses_ssl_when_configured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Utilise SMTP_SSL lorsque smtp_security vaut ssl."""
@@ -114,7 +121,7 @@ def test_send_registration_code_uses_ssl_when_configured(
     sender = mail_sender(settings)
     recipient = Address(addr_spec="etudiant@emsi-edu.ma")
 
-    send_registration_code(settings, sender, recipient, "code-ssl")
+    send_password_reset(settings, sender, recipient, "token-test-ssl", 30)
 
     ssl_factory.assert_called_once_with(
         "smtp.emsi-edu.ma",
@@ -125,9 +132,10 @@ def test_send_registration_code_uses_ssl_when_configured(
     client.starttls.assert_not_called()
     client.login.assert_not_called()
     client.send_message.assert_called_once()
+    assert "token-test-ssl" in client.send_message.call_args.args[0].get_content()
 
 
-def test_send_registration_code_maps_oserror_to_service_unavailable(
+def test_send_access_request_maps_oserror_to_service_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Convertit une panne réseau SMTP en erreur 503 contrôlée."""
@@ -148,7 +156,7 @@ def test_send_registration_code_maps_oserror_to_service_unavailable(
     recipient = Address(addr_spec="etudiant@emsi-edu.ma")
 
     with pytest.raises(ApiError) as exc_info:
-        send_registration_code(settings, sender, recipient, "code-fail")
+        send_access_request(settings, sender, recipient)
 
     assert exc_info.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert exc_info.value.body.code == "REGISTRATION_MAIL_UNAVAILABLE"
