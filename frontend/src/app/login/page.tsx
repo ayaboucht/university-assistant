@@ -14,9 +14,9 @@ const LOGIN_ERRORS: Record<string, string> = {
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const session = await getSession();
   if (session) {
-    redirect("/chat");
+    redirect(session.mustChangePassword ? "/change-password" : "/chat");
   }
-  const { error } = await searchParams;
+  const { error, reset } = await searchParams;
   const loginError =
     typeof error === "string" && Object.hasOwn(LOGIN_ERRORS, error)
       ? LOGIN_ERRORS[error]
@@ -45,11 +45,16 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <p className="mt-2 mb-6 text-center text-muted">
         Ton assistant pour la vie universitaire
       </p>
+      {reset === "success" && (
+        <p role="status" className="mb-4 rounded-xl bg-emsi-light p-3 text-sm text-emsi-dark">
+          Mot de passe réinitialisé. Connecte-toi avec ton nouveau mot de passe.
+        </p>
+      )}
       <LoginForm />
       <p className="mt-4 text-center text-sm text-muted">
         Pas encore de compte ?{" "}
         <Link href="/register" className="font-semibold text-emsi underline">
-          Créer un compte
+          Demander un compte
         </Link>
       </p>
       {loginError && (

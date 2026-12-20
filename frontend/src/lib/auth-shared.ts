@@ -3,18 +3,26 @@ import type { components } from "@/lib/api-schema";
 export const SESSION_COOKIE = "emsi_session";
 
 export type Role = components["schemas"]["UserRole"];
+export type DisplayRole = Role | "super_admin";
 
 export interface Session {
   email: string;
   role: Role;
+  isSuperAdmin: boolean;
   name?: string | null;
   firstName?: string | null;
+  mustChangePassword: boolean;
 }
 
-export const ROLE_LABELS: Record<Role, string> = {
+export const ROLE_LABELS: Record<DisplayRole, string> = {
   student: "Étudiant",
   admin: "Administrateur",
+  super_admin: "Super administrateur",
 };
+
+export function displayRole(role: Role, isSuperAdmin: boolean): DisplayRole {
+  return isSuperAdmin ? "super_admin" : role;
+}
 
 export const ROLE_PERMISSIONS: Record<Role, string[]> = {
   student: [
@@ -28,10 +36,16 @@ export const ROLE_PERMISSIONS: Record<Role, string[]> = {
     "Retrouver et supprimer tes conversations",
     "Importer et gérer les documents du corpus",
     "Suivre l’état d’indexation des documents",
-    "Inviter des étudiants et des administrateurs",
-    "Donner le rôle administrateur à un compte existant",
+    "Créer des comptes étudiants et envoyer leurs identifiants",
+    "Gérer les accès et les comptes étudiants",
   ],
 };
+
+export const SUPER_ADMIN_PERMISSIONS = [
+  ...ROLE_PERMISSIONS.admin,
+  "Créer et gérer les comptes administrateurs",
+  "Attribuer les rôles Étudiant et Administrateur",
+];
 
 export function displayName(email: string): string {
   const localPart = email.split("@")[0] ?? "";

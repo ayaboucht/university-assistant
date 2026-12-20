@@ -14,6 +14,9 @@ export default async function AppLayout({
   if (!session) {
     redirect("/login");
   }
+  if (session.mustChangePassword) {
+    redirect("/change-password");
+  }
 
   return (
     <ChatProvider>

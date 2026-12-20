@@ -1,9 +1,16 @@
-"""Invitations académiques et état de l’initialisation du premier admin."""
+"""Demandes d’accès et anciennes tables d’inscription conservées pour les migrations."""
 
 from sqlalchemy import Column, DateTime, String, Table, Text
 
 from .base import Base, enum_column
 from .user import UserRole
+
+account_access_requests = Table(
+    "account_access_requests",
+    Base.metadata,
+    Column("email", Text, primary_key=True),
+    Column("requested_at", DateTime(timezone=True), nullable=False),
+)
 
 registration_invitations = Table(
     "registration_invitations",

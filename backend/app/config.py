@@ -36,7 +36,6 @@ class Settings(BaseSettings):
     frontend_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:3000")
     allowed_domains: str = "emsi-edu.ma"
     admin_emails: str = ""
-    admin_setup_code: SecretStr | None = None
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_security: Literal["starttls", "ssl", "none"] = "starttls"

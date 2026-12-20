@@ -1,11 +1,14 @@
-import { BadgeCheck, Check, Mail, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Check, KeyRound, Mail, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { UserAvatar } from "@/components/user-avatar";
 import {
   displayName,
+  displayRole,
   ROLE_LABELS,
   ROLE_PERMISSIONS,
+  SUPER_ADMIN_PERMISSIONS,
 } from "@/lib/auth-shared";
 import { getSession } from "@/lib/session";
 
@@ -16,6 +19,7 @@ export default async function ProfilePage() {
   }
 
   const name = session.name ?? displayName(session.email);
+  const permissions = session.isSuperAdmin ? SUPER_ADMIN_PERMISSIONS : ROLE_PERMISSIONS[session.role];
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-8">
@@ -30,7 +34,7 @@ export default async function ProfilePage() {
               <h1 className="text-xl leading-tight font-bold wrap-break-word text-foreground sm:text-2xl">{name}</h1>
               <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emsi-light px-3 py-0.5 text-sm font-semibold text-emsi-dark">
                 {session.role === "admin" && <ShieldCheck size={14} aria-hidden="true" />}
-                {ROLE_LABELS[session.role]}
+                {ROLE_LABELS[displayRole(session.role, session.isSuperAdmin)]}
               </span>
             </div>
           </div>
@@ -51,13 +55,20 @@ export default async function ProfilePage() {
               <dd className="mt-1 font-semibold">Compte académique EMSI</dd>
             </div>
           </dl>
+          <Link
+            href="/profil/mot-de-passe"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl border border-emsi px-4 py-2 text-sm font-semibold text-emsi-dark hover:bg-emsi-light"
+          >
+            <KeyRound size={16} aria-hidden="true" />
+            Changer le mot de passe
+          </Link>
         </div>
       </section>
 
       <section data-surface="panel" className="rounded-3xl border border-emerald-100 bg-white p-5 sm:p-8">
         <h2 className="text-lg font-bold">Ce que tu peux faire</h2>
         <ul className="mt-4 space-y-3">
-          {ROLE_PERMISSIONS[session.role].map((permission) => (
+          {permissions.map((permission) => (
             <li key={permission} className="flex items-start gap-3">
               <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emsi-light text-emsi">
                 <Check size={12} strokeWidth={3} />

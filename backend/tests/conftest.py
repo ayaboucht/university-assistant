@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from email.message import EmailMessage
 from sqlite3 import Connection
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app import registration_mail
 from app.config import Settings
 from app.db import get_db
 from app.main import create_app
@@ -22,8 +24,10 @@ from app.models import (
     Document,
     Message,
     User,
+    account_access_requests,
     microsoft_codes,
     microsoft_flows,
+    password_reset_requests,
     registration_invitations,
     registration_setup,
     student_registration_codes,
@@ -59,6 +63,8 @@ def db_engine() -> Iterator[Engine]:
         *models,
         microsoft_flows,
         microsoft_codes,
+        account_access_requests,
+        password_reset_requests,
         registration_invitations,
         registration_setup,
         student_registration_codes,
@@ -85,10 +91,28 @@ def settings() -> Settings:
         database_url=None,
         jwt_secret=SecretStr("x" * 32),
         admin_emails="",
-        admin_setup_code=None,
         smtp_host="",
         smtp_from="",
+        smtp_username="",
+        smtp_password=None,
     )
+
+
+@pytest.fixture
+def mail_outbox(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> list[EmailMessage]:
+    """Capture les messages sans se connecter à un relais externe."""
+    settings.smtp_host = "relay.example.test"
+    settings.smtp_from = "assistant@example.test"
+    messages: list[EmailMessage] = []
+
+    def capture(_: Settings, message: EmailMessage) -> None:
+        """Conserve le message qui aurait été envoyé."""
+        messages.append(message)
+
+    monkeypatch.setattr(registration_mail, "send_mail", capture)
+    return messages
 
 
 @pytest.fixture

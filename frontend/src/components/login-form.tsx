@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 
 import { loginWithPassword } from "@/lib/auth-actions";
 
@@ -41,6 +42,11 @@ export function LoginForm() {
           className={INPUT_STYLE}
           required
         />
+      </div>
+      <div className="text-center">
+        <Link href="/forgot-password" className="text-sm font-semibold text-emsi underline">
+          Mot de passe oublié ?
+        </Link>
       </div>
       {state.error && (
         <p role="alert" className="text-sm text-red-700">{state.error}</p>

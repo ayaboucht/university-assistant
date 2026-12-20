@@ -1,106 +1,93 @@
-"""Inscription académique et gestion des invitations par les admins."""
+"""Demandes d’accès et création des comptes académiques par les admins."""
 
 from datetime import UTC, datetime, timedelta
 from email.errors import MessageError
 from email.headerregistry import Address
-from hashlib import sha256
 from http import HTTPStatus
-from secrets import compare_digest, token_urlsafe
+from secrets import token_urlsafe
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .academic_email import EMAIL_MAX_LENGTH, academic_email, configured_values
-from .auth import AUTH_PREFIX, AUTH_TAG, TokenResponse, UserResponse
-from .config import DEVELOPMENT_ENV, Settings
+from .academic_email import EMAIL_MAX_LENGTH, academic_email
+from .auth import AUTH_PREFIX, AUTH_TAG, UserResponse
+from .config import Settings
 from .db import get_db
-from .dependencies import get_settings, require_admin
+from .dependencies import get_settings, require_admin, require_super_admin
 from .errors import ApiError, ErrorResponse
 from .local_accounts import ExistingAccountError, create_local_account
-from .models import (
-    User,
-    UserRole,
-    registration_invitations,
-    registration_setup,
-    student_registration_codes,
-)
-from .passwords import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
-from .registration_mail import mail_sender, send_registration_code
-from .security import issue_token, signing_key
+from .models import User, UserRole, account_access_requests, password_reset_requests
+from .passwords import hash_password
+from .registration_mail import mail_sender, send_access_request, send_credentials
 
-CODE_ENTROPY_BYTES = 32
-CODE_LENGTH = 43
-INVITATION_DURATION = timedelta(days=7)
-EMAIL_CODE_DURATION = timedelta(minutes=15)
-EMAIL_CODE_RESEND_DELAY = timedelta(minutes=1)
-FIRST_ADMIN_SETUP = "first_local_admin"
+TEMPORARY_PASSWORD_BYTES = 9
+REQUEST_RESEND_DELAY = timedelta(minutes=5)
+INVITATION_ERRORS = {
+    HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+    HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+    HTTPStatus.CONFLICT: {"model": ErrorResponse},
+    HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
+    HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+}
 
 router = APIRouter()
-EmailField = Annotated[str, Field(min_length=1, max_length=EMAIL_MAX_LENGTH)]
 
 
 class RegistrationEmail(BaseModel):
-    """Adresse académique fournie pour l’inscription."""
+    """Adresse académique fournie pour une demande ou une invitation."""
 
     model_config = ConfigDict(extra="forbid")
-
-    email: EmailField
-
-
-class RegistrationRequest(RegistrationEmail):
-    """Identifiants choisis par la personne qui s’inscrit."""
-
-    password: SecretStr = Field(
-        min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH
-    )
-    code: SecretStr = Field(min_length=CODE_LENGTH, max_length=CODE_LENGTH)
+    email: str = Field(min_length=1, max_length=EMAIL_MAX_LENGTH)
 
 
-class InvitationRequest(BaseModel):
-    """Adresse et rôle choisis par l’admin qui crée l’invitation."""
+class InvitationRequest(RegistrationEmail):
+    """Adresse académique et rôle choisis par l’administrateur."""
 
-    model_config = ConfigDict(extra="forbid")
-
-    email: EmailField
     role: UserRole = UserRole.STUDENT
 
 
-class InvitationResponse(BaseModel):
-    """Retourne le code que l’admin transmet à la personne invitée."""
+class InvitedUserResponse(BaseModel):
+    """Présente un compte créé par un administrateur."""
 
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
     email: str
     role: UserRole
-    code: str
-    expires_at: datetime
+    created_at: datetime
+    can_resend_credentials: bool
 
 
 def academic_address(email: str, settings: Settings) -> str:
     """Retourne l’adresse normalisée ou un refus explicite."""
     address = academic_email(email, settings)
     if address is None:
-        raise ApiError(
-            HTTPStatus.UNPROCESSABLE_ENTITY,
-            "Saisis une adresse académique autorisée.",
-            "ACADEMIC_ADDRESS_REQUIRED",
-        )
+        raise invalid_recipient()
     return address
 
 
-def code_hash(code: str) -> str:
-    """Calcule l’empreinte du code avant stockage ou comparaison."""
-    return sha256(code.encode("utf-8")).hexdigest()
+def academic_recipient(email: str, settings: Settings) -> Address:
+    """Valide l’adresse académique d’un seul destinataire SMTP."""
+    address = academic_address(email, settings)
+    try:
+        recipient = Address(addr_spec=address)
+        if recipient.addr_spec == address:
+            return recipient
+    except (MessageError, ValueError) as error:
+        raise invalid_recipient() from error
+    raise invalid_recipient()
 
 
-def invalid_invitation() -> ApiError:
-    """Retourne un refus commun aux codes inconnus, expirés et utilisés."""
+def invalid_recipient() -> ApiError:
+    """Signale une adresse académique invalide."""
     return ApiError(
-        HTTPStatus.FORBIDDEN,
-        "Ce code est invalide, a expiré ou a déjà été utilisé pour cette adresse.",
-        "INVALID_INVITATION",
+        HTTPStatus.UNPROCESSABLE_ENTITY,
+        "Saisis une adresse académique valide et autorisée.",
+        "ACADEMIC_ADDRESS_REQUIRED",
     )
 
 
@@ -113,223 +100,173 @@ def account_exists() -> ApiError:
     )
 
 
-def claim_first_admin(session: Session, now: datetime) -> UserRole:
-    """Réserve l’initialisation dans la transaction qui crée le compte."""
-    active_admin = select(User.id).where(
-        User.role == UserRole.ADMIN, User.is_active, User.password_hash.is_not(None)
-    )
-    if session.scalar(select(active_admin.exists())):
-        raise invalid_invitation()
-    claim = (
-        insert(registration_setup)
-        .values(name=FIRST_ADMIN_SETUP, claimed_at=now)
-        .on_conflict_do_nothing()
-        .returning(registration_setup.c.name)
-    )
-    if session.scalar(claim) is None:
-        raise invalid_invitation()
-    return UserRole.ADMIN
-
-
-def claim_invitation(
-    session: Session, settings: Settings, address: str, code: str, now: datetime
-) -> UserRole | None:
-    """Consomme le code associé à l’adresse et récupère le rôle enregistré."""
-    submitted_hash = code_hash(code)
-    if (
-        settings.env == DEVELOPMENT_ENV
-        and settings.admin_setup_code
-        and compare_digest(
-            submitted_hash, code_hash(settings.admin_setup_code.get_secret_value())
-        )
-    ):
-        return claim_first_admin(session, now)
-    invitation = (
-        update(registration_invitations)
-        .where(
-            registration_invitations.c.email == address,
-            registration_invitations.c.code_hash == submitted_hash,
-            registration_invitations.c.expires_at > now,
-            registration_invitations.c.used_at.is_(None),
-        )
-        .values(used_at=now)
-        .returning(registration_invitations.c.role)
-    )
-    return session.scalar(invitation)
-
-
-def claim_email_code(session: Session, address: str, code: str, now: datetime) -> None:
-    """Consomme le code valide que cette adresse a reçu par e-mail."""
-    claim = (
-        delete(student_registration_codes)
-        .where(
-            student_registration_codes.c.email == address,
-            student_registration_codes.c.code_hash == code_hash(code),
-            student_registration_codes.c.expires_at > now,
-        )
-        .returning(student_registration_codes.c.email)
-    )
-    if session.scalar(claim) is None:
-        raise invalid_invitation()
-
-
-def reserve_email_code(
-    session: Session, address: str, code: str, now: datetime
-) -> bool:
-    """Réserve un envoi en limitant la cadence pour une même adresse."""
-    values = {
-        "code_hash": code_hash(code),
-        "sent_at": now,
-        "expires_at": now + EMAIL_CODE_DURATION,
-    }
+def reserve_access_request(session: Session, address: str, now: datetime) -> bool:
+    """Limite les demandes répétées pour une même adresse."""
+    requests = account_access_requests
     reservation = (
-        insert(student_registration_codes)
-        .values(email=address, **values)
+        insert(requests)
+        .values(email=address, requested_at=now)
         .on_conflict_do_update(
-            index_elements=[student_registration_codes.c.email],
-            set_=values,
-            where=student_registration_codes.c.sent_at <= now - EMAIL_CODE_RESEND_DELAY,
+            index_elements=[requests.c.email],
+            set_={"requested_at": now},
+            where=requests.c.requested_at <= now - REQUEST_RESEND_DELAY,
         )
-        .returning(student_registration_codes.c.email)
+        .returning(requests.c.email)
     )
     return session.scalar(reservation) is not None
 
 
 @router.post(
-    f"{AUTH_PREFIX}/register/code",
+    f"{AUTH_PREFIX}/access-requests",
     tags=[AUTH_TAG],
     status_code=HTTPStatus.ACCEPTED,
+    response_class=Response,
     responses={
         HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
         HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
     },
 )
-def request_registration_code(
+def request_access(
     payload: RegistrationEmail,
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_db)],
 ) -> Response:
-    """Envoie un code temporaire à une boîte académique qui peut s’inscrire."""
-    address = academic_address(payload.email, settings)
-    try:
-        recipient = Address(addr_spec=address)
-        if recipient.addr_spec != address:
-            raise ValueError("Adresse non canonique.")
-    except (MessageError, ValueError) as error:
-        raise ApiError(
-            HTTPStatus.UNPROCESSABLE_ENTITY,
-            "Saisis une adresse académique valide.",
-            "ACADEMIC_ADDRESS_REQUIRED",
-        ) from error
+    """Transmet une demande au Gmail de l’application."""
+    recipient = academic_recipient(payload.email, settings)
     sender = mail_sender(settings)
     response = Response(
         status_code=HTTPStatus.ACCEPTED, headers={"Cache-Control": "no-store"}
     )
-    if session.scalar(select(User.id).where(User.email == address)) is not None:
+    if session.scalar(select(User.id).where(User.email == recipient.addr_spec)):
         return response
-    code = token_urlsafe(CODE_ENTROPY_BYTES)
-    if reserve_email_code(session, address, code, datetime.now(UTC)):
-        send_registration_code(settings, sender, recipient, code)
+    if reserve_access_request(session, recipient.addr_spec, datetime.now(UTC)):
+        send_access_request(settings, sender, recipient)
         session.commit()
     return response
-
-
-@router.post(
-    f"{AUTH_PREFIX}/register",
-    tags=[AUTH_TAG],
-    status_code=HTTPStatus.CREATED,
-    responses={
-        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
-        HTTPStatus.CONFLICT: {"model": ErrorResponse},
-        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
-        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
-    },
-)
-def register(
-    payload: RegistrationRequest,
-    response: Response,
-    settings: Annotated[Settings, Depends(get_settings)],
-    session: Annotated[Session, Depends(get_db)],
-) -> TokenResponse:
-    """Crée le compte après vérification du code et ouvre sa session."""
-    key = signing_key(settings)
-    address = academic_address(payload.email, settings)
-    password = payload.password.get_secret_value()
-    code = payload.code.get_secret_value()
-    now = datetime.now(UTC)
-    role = claim_invitation(session, settings, address, code, now)
-    if role is None:
-        claim_email_code(session, address, code, now)
-        role = (
-            UserRole.ADMIN
-            if address in configured_values(settings.admin_emails)
-            else UserRole.STUDENT
-        )
-    try:
-        user_id = create_local_account(
-            session, settings, email=address, password=password, role=role
-        )
-    except ExistingAccountError as error:
-        raise account_exists() from error
-    except ValueError as error:
-        raise ApiError(
-            HTTPStatus.UNPROCESSABLE_ENTITY, str(error), "INVALID_PASSWORD"
-        ) from error
-    user = session.get_one(User, user_id)
-    user.last_login_at = now
-    token = issue_token(user, settings, key)
-    session.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return TokenResponse(access_token=token)
 
 
 @router.post(
     "/admin/users/invitations",
     tags=["admin"],
     status_code=HTTPStatus.CREATED,
-    responses={
-        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
-        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
-        HTTPStatus.CONFLICT: {"model": ErrorResponse},
-        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
-        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
-    },
+    responses=INVITATION_ERRORS,
+)
+@router.post(
+    "/admin/users",
+    tags=["admin"],
+    status_code=HTTPStatus.CREATED,
+    responses=INVITATION_ERRORS,
 )
 def invite_user(
     payload: InvitationRequest,
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_admin)],
-) -> InvitationResponse:
-    """Génère ou renouvelle une invitation liée à une adresse précise."""
-    address = academic_address(payload.email, settings)
-    if session.scalar(select(User.id).where(User.email == address)) is not None:
-        raise account_exists()
-    code = token_urlsafe(CODE_ENTROPY_BYTES)
-    expires_at = datetime.now(UTC) + INVITATION_DURATION
-    values = {
-        "code_hash": code_hash(code),
-        "role": payload.role,
-        "expires_at": expires_at,
-    }
-    invitation = (
-        insert(registration_invitations)
-        .values(email=address, **values)
-        .on_conflict_do_update(
-            index_elements=[registration_invitations.c.email],
-            set_=values,
-            where=registration_invitations.c.used_at.is_(None),
+    admin: Annotated[User, Depends(require_admin)],
+) -> InvitedUserResponse:
+    """Crée le compte avec le rôle autorisé et envoie ses identifiants provisoires."""
+    if payload.role == UserRole.ADMIN:
+        require_super_admin(admin)
+    recipient = academic_recipient(payload.email, settings)
+    sender = mail_sender(settings)
+    password = token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    try:
+        user_id = create_local_account(
+            session,
+            settings,
+            email=recipient.addr_spec,
+            password=password,
+            role=payload.role,
+            invited=True,
         )
-        .returning(registration_invitations.c.email)
-    )
-    if session.scalar(invitation) is None:
-        raise account_exists()
+    except ExistingAccountError as error:
+        raise account_exists() from error
+    user = session.get_one(User, user_id)
+    profile = InvitedUserResponse.model_validate(user)
+    send_credentials(settings, sender, recipient, password, user.role)
     session.commit()
     response.headers["Cache-Control"] = "no-store"
-    return InvitationResponse(
-        email=address, role=payload.role, code=code, expires_at=expires_at
+    return profile
+
+
+@router.post(
+    "/admin/users/invitations/resend",
+    tags=["admin"],
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+        HTTPStatus.NOT_FOUND: {"model": ErrorResponse},
+        HTTPStatus.CONFLICT: {"model": ErrorResponse},
+        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
+        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+    },
+)
+def resend_invitation(
+    payload: RegistrationEmail,
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_db)],
+    admin: Annotated[User, Depends(require_admin)],
+) -> InvitedUserResponse:
+    """Renouvelle les identifiants d’un compte encore en attente de connexion."""
+    recipient = academic_recipient(payload.email, settings)
+    user = session.scalar(
+        select(User).where(User.email == recipient.addr_spec).with_for_update()
     )
+    if user is None:
+        raise ApiError(
+            HTTPStatus.NOT_FOUND,
+            "Aucun compte ne correspond à cette adresse.",
+            "ACCOUNT_NOT_FOUND",
+        )
+    if user.role == UserRole.ADMIN:
+        require_super_admin(admin)
+    if not user.can_resend_credentials:
+        raise ApiError(
+            HTTPStatus.CONFLICT,
+            "Le renvoi est réservé aux comptes invités avant leur première connexion.",
+            "CREDENTIALS_RESEND_NOT_ALLOWED",
+        )
+    sender = mail_sender(settings)
+    password = token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    user.password_hash = hash_password(password)
+    user.session_version += 1
+    user.failed_password_attempts = 0
+    user.password_locked_until = None
+    session.execute(
+        delete(password_reset_requests).where(
+            password_reset_requests.c.user_id == user.id
+        )
+    )
+    send_credentials(settings, sender, recipient, password, user.role)
+    profile = InvitedUserResponse.model_validate(user)
+    session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return profile
+
+
+@router.get(
+    "/admin/users/invitations/accepted",
+    tags=["admin"],
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+    },
+)
+def list_invited_users(
+    response: Response,
+    session: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> list[InvitedUserResponse]:
+    """Liste les comptes créés sur invitation, même avant leur connexion."""
+    query = (
+        select(User)
+        .where(User.created_by_invitation)
+        .order_by(User.created_at.desc(), User.id)
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return [InvitedUserResponse.model_validate(user) for user in session.scalars(query)]
 
 
 @router.post(
@@ -347,7 +284,7 @@ def promote_user(
     payload: RegistrationEmail,
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_db)],
-    _admin: Annotated[User, Depends(require_admin)],
+    _admin: Annotated[User, Depends(require_super_admin)],
 ) -> UserResponse:
     """Donne les droits admin à un compte académique actif existant."""
     address = academic_address(payload.email, settings)

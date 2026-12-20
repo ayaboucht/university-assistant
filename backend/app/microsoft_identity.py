@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from .academic_email import academic_email, configured_values
 from .config import Settings
 from .errors import ApiError
+from .local_accounts import bootstrap_super_admin
 from .models import User, UserRole
 
 MICROSOFT_AUTHORITY = "https://login.microsoftonline.com"
@@ -106,5 +107,7 @@ def find_academic_user(
     user.first_name = identity.first_name
     if is_admin:
         user.role = UserRole.ADMIN
+        if not user.must_change_password:
+            bootstrap_super_admin(session, user.id)
     user.last_login_at = datetime.now(UTC)
     return user

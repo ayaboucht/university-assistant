@@ -12,6 +12,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .admin_accounts import router as admin_accounts_router
 from .auth import dev_router, router
 from .config import Settings
 from .conversations import router as conversations_router
@@ -27,6 +28,7 @@ from .errors import (
     validation_error_handler,
 )
 from .microsoft import router as microsoft_router
+from .password_recovery import router as password_recovery_router
 from .registration import router as registration_router
 from .responses import Utf8JsonResponse
 
@@ -77,6 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(router)
     application.include_router(microsoft_router)
     application.include_router(registration_router)
+    application.include_router(password_recovery_router)
+    application.include_router(admin_accounts_router)
     application.include_router(conversations_router)
     application.include_router(documents_router)
     if config.dev_login_available:
