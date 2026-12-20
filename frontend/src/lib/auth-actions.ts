@@ -1,14 +1,17 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { fetchBackend } from "@/lib/api";
-import { errorMessage, readApiResponse } from "@/lib/api-response";
+import { ApiError, errorMessage, readApiResponse } from "@/lib/api-response";
 import type { components } from "@/lib/api-schema";
+import { SESSION_COOKIE } from "@/lib/auth-shared";
 import { endSession, startSession } from "@/lib/session";
 
 type LoginState = { email?: string; error?: string };
-type RegistrationState = LoginState & { sent?: boolean; enteringCode?: boolean };
+type RequestState = LoginState & { sent?: boolean };
+type PasswordState = { error?: string; success?: boolean };
 
 export async function loginWithPassword(
   _state: LoginState,
@@ -34,9 +37,27 @@ export async function loginWithPassword(
   redirect("/chat");
 }
 
-async function requestRegistrationCode(email: string): Promise<RegistrationState> {
+export async function requestAccount(
+  _state: RequestState,
+  form: FormData,
+): Promise<RequestState> {
+  return submitEmailRequest("/auth/access-requests", form);
+}
+
+export async function requestPasswordReset(
+  _state: RequestState,
+  form: FormData,
+): Promise<RequestState> {
+  return submitEmailRequest("/auth/password/forgot", form);
+}
+
+async function submitEmailRequest(path: string, form: FormData): Promise<RequestState> {
+  const email = form.get("email");
+  if (typeof email !== "string" || !email.trim()) {
+    return { error: "Renseigne ton adresse académique." };
+  }
   try {
-    const response = await fetchBackend("/auth/register/code", {
+    const response = await fetchBackend(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
@@ -50,41 +71,86 @@ async function requestRegistrationCode(email: string): Promise<RegistrationState
   }
 }
 
-export async function registerAccount(
-  state: RegistrationState,
+export async function changePassword(
+  _state: PasswordState,
   form: FormData,
-): Promise<RegistrationState> {
-  const email = form.get("email");
-  if (typeof email !== "string" || !email.trim()) {
-    return { ...state, error: "Renseigne ton adresse académique." };
-  }
-  if (form.get("intent") === "send-code") {
-    const result = await requestRegistrationCode(email);
-    return { ...state, ...result, error: result.error };
-  }
+): Promise<PasswordState> {
+  const result = await changeSessionPassword(form, false);
+  if (result.error) return result;
+  redirect("/chat");
+}
 
-  const retry = { ...state, email, enteringCode: true };
+export async function changePersonalPassword(
+  _state: PasswordState,
+  form: FormData,
+): Promise<PasswordState> {
+  return changeSessionPassword(form, true);
+}
+
+function readPassword(form: FormData): { password: string } | { error: string } {
   const password = form.get("password");
-  const code = form.get("code");
-  if (typeof password !== "string" || !password ||
-      typeof code !== "string" || !code.trim()) {
-    return { ...retry, error: "Renseigne ton mot de passe et ton code." };
+  if (typeof password !== "string" || !password) {
+    return { error: "Renseigne ton nouveau mot de passe." };
   }
   if (password !== form.get("password_confirmation")) {
-    return { ...retry, error: "Les deux mots de passe doivent être identiques." };
+    return { error: "Les deux mots de passe doivent être identiques." };
+  }
+  return { password };
+}
+
+async function changeSessionPassword(form: FormData, personal: boolean): Promise<PasswordState> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) {
+    redirect("/login");
+  }
+  const result = readPassword(form);
+  if ("error" in result) return result;
+  const currentPassword = form.get("current_password");
+  if (personal && (typeof currentPassword !== "string" || !currentPassword)) {
+    return { error: "Renseigne ton mot de passe actuel." };
   }
   try {
-    const response = await fetchBackend("/auth/register", {
+    const response = await fetchBackend(personal ? "/auth/password/change" : "/auth/change-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, code: code.trim() }),
-    });
-    const token = await readApiResponse<components["schemas"]["TokenResponse"]>(response);
-    await startSession(token.access_token);
+      body: JSON.stringify(personal
+        ? { password: result.password, current_password: currentPassword }
+        : { password: result.password }),
+    }, token);
+    const session = await readApiResponse<components["schemas"]["TokenResponse"]>(response);
+    await startSession(session.access_token);
   } catch (error) {
-    return { ...retry, error: errorMessage(error) };
+    if (error instanceof ApiError && error.status === 401) {
+      await endSession();
+      redirect("/login");
+    }
+    return { error: errorMessage(error) };
   }
-  redirect("/chat");
+  return { success: true };
+}
+
+export async function resetPassword(
+  _state: PasswordState,
+  form: FormData,
+): Promise<PasswordState> {
+  const result = readPassword(form);
+  if ("error" in result) return result;
+  const token = form.get("reset_token");
+  if (typeof token !== "string" || !token) {
+    return { error: "Le lien de récupération est incomplet." };
+  }
+  try {
+    const response = await fetchBackend("/auth/password/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password: result.password }),
+    });
+    await readApiResponse(response);
+    await endSession();
+  } catch (error) {
+    return { error: errorMessage(error) };
+  }
+  redirect("/login?reset=success");
 }
 
 export async function logout(): Promise<void> {

@@ -1,5 +1,6 @@
 """Émission et validation des JWT de l’application."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from uuid import UUID
@@ -14,6 +15,16 @@ JWT_ALGORITHM = "HS256"
 JWT_MIN_SECRET_BYTES = 32
 JWT_ISSUER_PREFIX = "emsi-assistant"
 JWT_REQUIRED_CLAIMS = ("iss", "sub", "iat", "exp")
+PASSWORD_CHANGE_TOKEN_MINUTES = 15
+
+
+@dataclass(frozen=True)
+class AuthToken:
+    """Identité et autorisation limitée d’une session."""
+
+    subject: UUID
+    password_change_only: bool
+    session_version: int
 
 
 def authentication_required() -> ApiError:
@@ -41,6 +52,10 @@ def signing_key(settings: Settings) -> str:
 def issue_token(user: User, settings: Settings, key: str) -> str:
     """Signe un jeton contenant l’identité de l’utilisateur et sa date d’expiration."""
     issued_at = datetime.now(UTC)
+    password_change_only = bool(user.must_change_password)
+    duration = settings.jwt_expire_minutes
+    if password_change_only:
+        duration = min(duration, PASSWORD_CHANGE_TOKEN_MINUTES)
     return jwt.encode(
         {
             "iss": f"{JWT_ISSUER_PREFIX}:{settings.env}",
@@ -50,14 +65,16 @@ def issue_token(user: User, settings: Settings, key: str) -> str:
             "name": user.name,
             "first_name": user.first_name,
             "iat": issued_at,
-            "exp": issued_at + timedelta(minutes=settings.jwt_expire_minutes),
+            "exp": issued_at + timedelta(minutes=duration),
+            "password_change_only": password_change_only,
+            "session_version": user.session_version or 0,
         },
         key,
         algorithm=JWT_ALGORITHM,
     )
 
 
-def token_subject(token: str, settings: Settings) -> UUID:
+def decode_token(token: str, settings: Settings) -> AuthToken:
     """Vérifie la signature, l’expiration et l’environnement du JWT."""
     key = signing_key(settings)
     try:
@@ -68,6 +85,10 @@ def token_subject(token: str, settings: Settings) -> UUID:
             issuer=f"{JWT_ISSUER_PREFIX}:{settings.env}",
             options={"require": JWT_REQUIRED_CLAIMS},
         )
-        return UUID(claims["sub"])
+        limited = claims.get("password_change_only", False)
+        version = claims.get("session_version", 0)
+        if not isinstance(limited, bool) or type(version) is not int or version < 0:
+            raise authentication_required()
+        return AuthToken(UUID(claims["sub"]), limited, version)
     except (jwt.InvalidTokenError, ValueError) as error:
         raise authentication_required() from error

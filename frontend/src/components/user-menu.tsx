@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { UserAvatar } from "@/components/user-avatar";
 import { logout } from "@/lib/auth-actions";
-import { displayName, ROLE_LABELS, type Session } from "@/lib/auth-shared";
+import { displayName, displayRole, ROLE_LABELS, type Session } from "@/lib/auth-shared";
 
 const ITEM_STYLE =
   "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition hover:bg-emsi-light hover:text-emsi";
@@ -68,7 +68,7 @@ export function UserMenu({ session }: { session: Session }) {
               <p className="truncate text-xs text-muted">{session.email}</p>
               <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emsi-light px-2 py-0.5 text-xs font-semibold text-emsi">
                 {session.role === "admin" && <ShieldCheck size={12} />}
-                {ROLE_LABELS[session.role]}
+                {ROLE_LABELS[displayRole(session.role, session.isSuperAdmin)]}
               </span>
             </div>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Files, MessageSquare, PanelLeft, Settings, User, UsersRound } from "lucide-react";
+import { Files, KeyRound, MessageSquare, PanelLeft, Settings, User, UsersRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 
@@ -12,6 +12,7 @@ const PAGES: Record<string, { title: string; icon: LucideIcon }> = {
   "/admin/documents": { title: "Gestion des documents", icon: Files },
   "/admin/comptes": { title: "Comptes", icon: UsersRound },
   "/profil": { title: "Mon profil", icon: User },
+  "/profil/mot-de-passe": { title: "Mot de passe", icon: KeyRound },
   "/parametres": { title: "Paramètres", icon: Settings },
 };
 

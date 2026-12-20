@@ -23,8 +23,10 @@ export const getSession = cache(async (): Promise<Session | null> => {
   return {
     email: profile.email,
     role: profile.role,
+    isSuperAdmin: profile.is_super_admin,
     name: profile.name,
     firstName: profile.first_name,
+    mustChangePassword: profile.must_change_password,
   };
 });
 

@@ -71,6 +71,8 @@ def account_for(role: UserRole) -> User:
         first_name=account.first_name,
         role=role,
         is_active=True,
+        is_super_admin=False,
+        must_change_password=False,
     )
 
 
@@ -118,6 +120,8 @@ def test_dev_login_and_me(
         "name": user.name,
         "first_name": user.first_name,
         "role": role.value,
+        "must_change_password": False,
+        "is_super_admin": False,
     }
     db_session.get.assert_called_once_with(User, user.id)
 
