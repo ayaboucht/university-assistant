@@ -55,8 +55,7 @@ EMAIL_RE = re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b")
 PHONE_RE = re.compile(r"(?:\+212|0)[\s.-]?[5-7](?:[\s.-]?\d{2}){4}\b")
 CIN_RE = re.compile(r"\b[A-Z]{1,2}\d{5,6}\b")
 NOMINAL_KEYWORDS_RE = re.compile(
-    r"\b(?:cne|apog[eé]e|matricule|liste\s+des\s+admis|"
-    r"nom\s+et\s+pr[eé]nom)\b",
+    r"\b(?:cne|apog[eé]e|matricule|liste\s+des\s+admis|" r"nom\s+et\s+pr[eé]nom)\b",
     re.IGNORECASE,
 )
 
@@ -78,9 +77,7 @@ class AuditSummary:
     corpus_dir: Path
     file_count: int
     rows: list[dict[str, str]] = field(default_factory=list)
-    category_counts: dict[str, int] = field(
-        default_factory=lambda: defaultdict(int)
-    )
+    category_counts: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     duplicates: dict[str, list[str]] = field(default_factory=dict)
     ocr_needed: list[str] = field(default_factory=list)
     pii_flagged: list[tuple[str, str]] = field(default_factory=list)
@@ -235,9 +232,7 @@ def _infer_program(raw: str) -> str:
         r"(?<![A-Z0-9])([1-5]IIRK?)(?![A-Z0-9])", raw, re.IGNORECASE
     )
     niveau = niveau_match.group(1).upper().replace("K", "") if niveau_match else ""
-    options = [
-        opt for opt in ("IADATA", "IA-DATA", "DDSI", "CIR") if opt in upper_raw
-    ]
+    options = [opt for opt in ("IADATA", "IA-DATA", "DDSI", "CIR") if opt in upper_raw]
     option_clean = options[0].replace("IA-DATA", "IADATA") if options else ""
 
     if niveau and option_clean:
