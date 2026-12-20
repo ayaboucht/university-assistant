@@ -1,6 +1,6 @@
 """Routes de consultation et de gestion de ses propres conversations."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
@@ -14,7 +14,8 @@ from sqlalchemy.sql.elements import ColumnElement
 from .db import get_db
 from .dependencies import get_current_user
 from .errors import ApiError, ErrorResponse
-from .models import Conversation, Message, MessageRole, User
+from .models import Conversation, Document, Message, MessageRole, User
+from .rag_bridge import RagGateway, get_rag_gateway
 
 router = APIRouter(
     prefix="/conversations",
@@ -89,6 +90,22 @@ class ConversationDetail(ConversationSummary):
     """Conversation accompagnée de ses messages dans l’ordre chronologique."""
 
     messages: list[MessageResponse]
+
+
+class MessageCreate(BaseModel):
+    """Question envoyée par l’utilisateur dans une conversation."""
+
+    model_config = ConfigDict(extra="forbid")
+    content: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+    ]
+
+
+class MessageExchangeResponse(BaseModel):
+    """Paire question/réponse enregistrée suite à l’appel RAG."""
+
+    user_message: MessageResponse
+    assistant_message: MessageResponse
 
 
 def owned_conversation(conversation_id: UUID, user_id: UUID) -> ColumnElement[bool]:
@@ -206,3 +223,84 @@ def delete_conversation(
         raise conversation_not_found()
     session.commit()
     return Response(status_code=HTTPStatus.NO_CONTENT)
+
+
+@router.post(
+    "/{conversation_id}/messages",
+    status_code=HTTPStatus.CREATED,
+    responses=CONVERSATION_ERRORS,
+)
+def create_message(
+    conversation_id: UUID,
+    payload: MessageCreate,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+    rag: Annotated[RagGateway | None, Depends(get_rag_gateway)],
+) -> MessageExchangeResponse:
+    """Enregistre la question, interroge le moteur RAG et persiste la réponse."""
+    conversation = session.scalar(
+        select(Conversation).where(owned_conversation(conversation_id, user.id))
+    )
+    if conversation is None:
+        raise conversation_not_found()
+    if rag is None:
+        raise ApiError(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            "Le moteur RAG est momentanément indisponible.",
+            "RAG_UNAVAILABLE",
+        )
+
+    try:
+        rag_answer = rag.ask(payload.content)
+    except Exception as error:
+        raise ApiError(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            "Le moteur RAG est momentanément indisponible.",
+            "RAG_UNAVAILABLE",
+        ) from error
+
+    source_names = [src.document_name for src in rag_answer.sources]
+    doc_ids_by_name: dict[str, str] = {}
+    if source_names:
+        docs = session.execute(
+            select(Document.filename, Document.id).where(
+                Document.filename.in_(source_names)
+            )
+        ).all()
+        doc_ids_by_name = {filename: str(doc_id) for filename, doc_id in docs}
+
+    formatted_sources = [
+        {
+            "document_id": doc_ids_by_name.get(src.document_name, src.document_name),
+            "document_name": src.document_name,
+            "page": src.page,
+            "excerpt": src.excerpt,
+        }
+        for src in rag_answer.sources
+    ]
+
+    user_message = Message(
+        conversation_id=conversation.id,
+        role=MessageRole.USER,
+        content=payload.content,
+        sources=[],
+        is_grounded=False,
+        abstained=False,
+    )
+    assistant_message = Message(
+        conversation_id=conversation.id,
+        role=MessageRole.ASSISTANT,
+        content=rag_answer.answer,
+        sources=formatted_sources,
+        is_grounded=rag_answer.is_grounded,
+        abstained=rag_answer.abstained,
+    )
+    session.add_all([user_message, assistant_message])
+    conversation.updated_at = datetime.now(UTC)
+    session.flush()
+    result = MessageExchangeResponse(
+        user_message=MessageResponse.model_validate(user_message),
+        assistant_message=MessageResponse.model_validate(assistant_message),
+    )
+    session.commit()
+    return result

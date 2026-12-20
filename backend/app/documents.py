@@ -1,5 +1,6 @@
 """Import et administration des documents."""
 
+import logging
 from datetime import date, datetime
 from http import HTTPStatus
 from typing import Annotated, Literal
@@ -16,6 +17,7 @@ from .db import get_db
 from .dependencies import get_settings, require_admin
 from .errors import ApiError, ErrorResponse
 from .models import Document, DocumentStatus, User
+from .rag_bridge import RagGateway, get_rag_gateway
 from .uploads import stage_document
 
 router = APIRouter(
@@ -91,8 +93,9 @@ def upload_document(
     admin: Annotated[User, Depends(require_admin)],
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session, Depends(get_db)],
+    rag: Annotated[RagGateway | None, Depends(get_rag_gateway)],
 ) -> DocumentResponse:
-    """Stocke un fichier et enregistre son import avec le statut uploaded."""
+    """Stocke un fichier et l’indexe dans le RAG s’il est activé."""
     upload_dir = BACKEND_ENV_FILE.parent / settings.upload_dir
     with stage_document(payload.file, upload_dir) as staged:
         query = (
@@ -113,8 +116,26 @@ def upload_document(
                 "Un document avec le même contenu existe déjà.",
                 "DOCUMENT_DUPLICATE",
             )
-        result = DocumentResponse.model_validate(document)
         staged.store()
+        if rag is not None:
+            stored_path = upload_dir / f"{staged.sha256}{staged.extension}"
+            try:
+                indexed_count = rag.ingest_file(
+                    stored_path,
+                    document_name=document.filename,
+                    category=document.category,
+                )
+                if indexed_count > 0:
+                    document.status = DocumentStatus.INDEXED
+                    document.error_message = None
+                else:
+                    document.status = DocumentStatus.FAILED
+                    document.error_message = "Aucun texte extractible dans ce document."
+            except Exception as error:  # noqa: BLE001
+                document.status = DocumentStatus.FAILED
+                document.error_message = str(error)[:300]
+        session.flush()
+        result = DocumentResponse.model_validate(document)
         session.commit()
     return result
 
@@ -130,8 +151,9 @@ def deactivate_document(
     document_id: UUID,
     payload: DocumentDeactivation,
     session: Annotated[Session, Depends(get_db)],
+    rag: Annotated[RagGateway | None, Depends(get_rag_gateway)],
 ) -> DocumentResponse:
-    """Désactive le document en conservant son fichier et ses métadonnées."""
+    """Désactive le document et le retire de l’index RAG actif."""
     query = (
         update(Document)
         .where(Document.id == document_id)
@@ -143,6 +165,15 @@ def deactivate_document(
         raise ApiError(
             HTTPStatus.NOT_FOUND, "Document introuvable.", "DOCUMENT_NOT_FOUND"
         )
+    if rag is not None:
+        try:
+            rag.delete_document(document.filename)
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "Impossible de retirer %s de l'index RAG",
+                document.filename,
+                exc_info=True,
+            )
     result = DocumentResponse.model_validate(document)
     session.commit()
     return result
