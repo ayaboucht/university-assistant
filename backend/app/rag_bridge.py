@@ -1,5 +1,6 @@
 """Pont entre l’API FastAPI et le package autonome emsi_rag."""
 
+import logging
 import shutil
 import sys
 from pathlib import Path
@@ -88,6 +89,7 @@ class EmsiRagGateway:
             embedder=embedder,
             store=store,
             llm=llm,
+            top_k=settings.rag_top_k,
             threshold=threshold,
         )
 
@@ -98,12 +100,44 @@ class EmsiRagGateway:
     def ingest_file(
         self, file_path: Path, document_name: str, category: str | None = None
     ) -> int:
-        """Copie temporairement le fichier sous son nom réel avant indexation."""
+        """Extrait et découpe via le pipeline hiérarchique, puis indexe dans pgvector."""
         from emsi_rag.ingest import build_chunks
+        from emsi_rag.models import Chunk as RagChunk
 
+        clean_name = Path(document_name).name
         with TemporaryDirectory() as tmp_dir:
-            named_copy = Path(tmp_dir) / Path(document_name).name
+            named_copy = Path(tmp_dir) / clean_name
             shutil.copy2(file_path, named_copy)
+
+            # 1. Essai avec le pipeline hiérarchique (EduAI Nexus)
+            try:
+                from eduai_pipeline.ingest_adapter import extract_hierarchical_chunks
+
+                extracted = extract_hierarchical_chunks(named_copy, clean_name)
+            except Exception:
+                logging.getLogger(__name__).warning(
+                    "Pipeline hiérarchique indisponible pour %s, repli sur emsi_rag",
+                    clean_name,
+                    exc_info=True,
+                )
+                extracted = []
+
+            if extracted:
+                self._service.store.delete_document(clean_name)
+                rag_chunks = [
+                    RagChunk(
+                        document_name=clean_name,
+                        page=page,
+                        text=text,
+                        category=category,
+                    )
+                    for page, text in extracted
+                ]
+                vecs = self._service.embedder.embed([c.text for c in rag_chunks])
+                self._service.store.add(rag_chunks, vecs)
+                return len(rag_chunks)
+
+            # 2. Repli sur emsi_rag si le pipeline hiérarchique n’est pas disponible
             count = int(self._service.ingest_file(named_copy, category=category))
             if count == 0:
                 chunks = build_chunks(
