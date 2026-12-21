@@ -5,54 +5,129 @@ L’Assistant IA EMSI aide les étudiants à poser des questions sur les études
 ## État actuel
 
 - **Comptes académiques** avec demande d’accès, validation par l’administration, identifiants provisoires par e-mail et profils Étudiant, Administrateur et Super administrateur.
-- **Chat** avec suggestions, copie des messages et modification des questions de la session. Les réponses et les sources affichées sont simulées dans le frontend.
-- **Historique** avec création, renommage et suppression des conversations. Les titres et la liste sont conservés dans PostgreSQL. Les échanges simulés restent en mémoire jusqu’au rechargement de la page ou à la déconnexion.
-- **Administration** avec gestion des invitations et des rôles, import PDF/TXT, consultation du statut des documents et désactivation. Les fichiers importés restent au statut `uploaded` en attendant l’indexation.
-
-Les prochaines étapes du projet couvrent l’indexation des documents, le raccordement du RAG au chat et la préparation du déploiement avec Docker Compose et n8n.
+- **Chat** connecté au moteur RAG (`POST /conversations/{id}/messages`) avec recherche vectorielle dans `pgvector` (`intfloat/multilingual-e5-small`), génération par Gemini (ou mode extractif sans clé API), affichage des sources vérifiables et refus prudent hors corpus.
+- **Historique** avec création, renommage et suppression des conversations. Les titres, messages et sources sont conservés dans PostgreSQL.
+- **Administration** avec gestion des invitations et des rôles, import PDF/TXT avec extraction et chunking hiérarchique (`eduai_pipeline` / `emsi_rag`), consultation du statut d’indexation (`indexed` / `failed`) et désactivation.
+- **Déploiement** conteneurisé avec Docker Compose (`postgres` avec `pgvector`, `backend` FastAPI, `frontend` Next.js) et pipeline CI GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Architecture
 
 | Couche | Technologies | Rôle |
 | --- | --- | --- |
-| Interface | Next.js, React, TypeScript, Tailwind CSS | Inscription, chat, historique, profil et administration |
-| API | FastAPI, Uvicorn, Pydantic v2 | Comptes, droits, conversations et documents |
-| Persistance | PostgreSQL, SQLAlchemy 2, psycopg 3, Alembic | Données de l’application et migrations |
+| Interface | Next.js, React, TypeScript, Tailwind CSS | Inscription, chat RAG, historique, profil et administration |
+| API | FastAPI, Uvicorn, Pydantic v2 | Comptes, droits, conversations, documents et passerelle RAG |
+| Moteur RAG | `emsi_rag`, `eduai_pipeline` (PyMuPDF, `HierarchicalChunker`), `intfloat/multilingual-e5-small`, Gemini | Extraction hiérarchique, embeddings, recherche hybride (10 derniers messages) et réponses sourcées |
+| Persistance & Vecteurs | PostgreSQL 16 + `pgvector`, SQLAlchemy 2, psycopg 3, Alembic | Données applicatives, historique et index vectoriel HNSW (`rag_chunks`) |
 | Authentification | Argon2id, PyJWT, SMTP | Mots de passe hachés, sessions et envoi des identifiants provisoires |
+| DevOps & Qualité | Docker, Docker Compose, GitHub Actions, Pytest, Ruff, Black, SonarQube | Conteneurisation, CI/CD, tests automatisés et analyse qualité |
 
-Le navigateur communique avec Next.js. Next.js conserve le JWT dans un cookie `HttpOnly` et transmet le jeton à FastAPI. FastAPI contrôle le rôle et vérifie la propriété des conversations sur les routes concernées.
+Le navigateur communique avec Next.js. Next.js conserve le JWT dans un cookie `HttpOnly` et transmet le jeton à FastAPI. FastAPI contrôle le rôle, vérifie la propriété des conversations et orchestre les appels au moteur RAG et à PostgreSQL/`pgvector`.
 
 ## Structure du dépôt
 
 ```text
 university-assistant/
+├── .github/workflows/ci.yml   # Pipeline CI (Ruff, Black, Pytest, Next.js, Docker)
+├── docker-compose.yml         # Orchestration Postgres (pgvector), Backend et Frontend
+├── .env.docker.example        # Modèle de variables d'environnement pour Docker
+├── sonar-project.properties   # Configuration de l’analyse SonarQube
 ├── backend/
-│   ├── app/                  # API FastAPI et modèles
-│   ├── alembic/              # Migrations PostgreSQL
-│   ├── tests/               # Tests de l’API
+│   ├── app/                   # API FastAPI, modèles et pont RAG (rag_bridge.py)
+│   ├── alembic/               # Migrations PostgreSQL
+│   ├── eduai_pipeline/        # Extraction PDF/TXT et chunking hiérarchique
+│   ├── tests/                 # Tests API, auth, corpus et intégration RAG
+│   ├── Dockerfile
 │   ├── .env.example
 │   └── pyproject.toml
 ├── frontend/
-│   ├── src/app/              # Pages Next.js et routes qui relaient l’API
-│   ├── src/components/       # Interface du chat et de l’administration
-│   ├── public/               # Images et ressources statiques
+│   ├── src/app/               # Pages Next.js et routes API proxy
+│   ├── src/components/        # Interface du chat et de l’administration
+│   ├── public/                # Images et ressources statiques
+│   ├── Dockerfile
 │   └── .env.example
-├── data/                     # Corpus et inventaire documentaire
-├── scripts/                  # Audit du corpus
-├── src/                      # Composants et expérimentations RAG
-├── notebooks/
-├── tests/                    # Tests du code Python à la racine et jeu de questions
+├── rag/                       # Package autonome emsi_rag (embeddings, store, LLM, tests)
+├── data/                      # Corpus et inventaire documentaire (corpus_index.csv)
+├── scripts/                   # Audit du corpus
+├── tests/                     # Tests du corpus et jeu de questions QA
 └── docs/
 ```
 
 Le backend a son propre environnement virtuel et ses propres dépendances. Le `pyproject.toml` à la racine sert au code Python et aux expérimentations RAG.
 
-## Démarrage local avec PowerShell
+## Démarrage rapide avec Docker Compose (recommandé)
+
+Cette méthode lance en une seule commande **PostgreSQL (`pgvector`)**, le **Backend FastAPI (avec RAG)** et le **Frontend Next.js**, sans avoir à installer Python ou Node.js localement.
+
+### Prérequis
+
+- Git et **Docker Desktop** (démarré).
+- *(Optionnel)* Une clé API Google Gemini (`GEMINI_API_KEY`) pour la rédaction des réponses par le LLM. Sans clé, le moteur fonctionne en mode extractif (renvoie le passage le plus pertinent).
+
+### 1. Cloner le dépôt et préparer `.env`
+
+```powershell
+git clone https://github.com/ayaboucht/university-assistant.git
+Set-Location university-assistant
+Copy-Item .env.docker.example .env
+```
+
+Générer deux clés aléatoires (pour `JWT_SECRET` et `ADMIN_SETUP_CODE`) :
+
+```powershell
+python -c "from secrets import token_urlsafe; print(token_urlsafe(32))"
+```
+
+Ouvrir `.env` à la racine et renseigner au minimum :
+- `JWT_SECRET=...` *(obligatoire)*
+- `ADMIN_SETUP_CODE=...` *(pour créer le premier compte administrateur en local)*
+- `GEMINI_API_KEY=...` *(recommandé pour les réponses rédigées)*
+- `RAG_THRESHOLD=0.65` *(valeur par défaut déjà configurée)*
+
+### 2. Construire et démarrer les 3 conteneurs
+
+```powershell
+docker compose up --build -d
+```
+
+> **Note** : au tout premier démarrage et au premier import de document, le backend télécharge le modèle d’embeddings (`intfloat/multilingual-e5-small`, ~470 Mo) dans le volume persistant `hf_cache`. Les lancements et imports suivants sont rapides.
+
+### 3. Accéder à l’application et tester
+
+- **Application Web (Frontend)** : [http://localhost:3000](http://localhost:3000)
+- **État de l’API (Healthcheck)** : [http://localhost:8000/health](http://localhost:8000/health)
+- **Documentation Swagger** : [http://localhost:8000/docs](http://localhost:8000/docs)
+
+Pour créer votre premier compte administrateur en local :
+1. Ouvrir `http://localhost:3000/register` → **J’ai déjà un code**.
+2. Saisir une adresse `@emsi-edu.ma`, coller la valeur de `ADMIN_SETUP_CODE` et choisir un mot de passe.
+3. Importer un PDF/TXT dans **Documents**, puis poser vos questions dans **Assistant**.
+
+### Commandes Docker utiles
+
+```powershell
+# Voir l’état des conteneurs et les logs du backend
+docker compose ps
+docker compose logs -f backend
+
+# Vérifier les chunks indexés dans pgvector (ou via pgAdmin sur localhost:5433)
+docker compose exec -T postgres psql -U emsi -d emsi_backend -c "SELECT document_name, count(*) AS nb_chunks FROM rag_chunks GROUP BY document_name;"
+
+# Arrêter les conteneurs (les données PostgreSQL et uploads sont conservées)
+docker compose down
+
+# Reconstruire uniquement le backend après une modification Python
+docker compose up --build -d backend
+```
+
+---
+
+## Démarrage local sans Docker (PowerShell)
 
 ### Prérequis
 
 - Git, Python 3.11 à 3.13 (Python 3.12 recommandé) et Node.js ≥ 20.9 avec npm.
-- Un serveur PostgreSQL local avec une base vide, par exemple `emsi_backend`, et un utilisateur autorisé à y créer les tables.
+- Un serveur PostgreSQL 16 avec l’extension **`pgvector`** installée et une base vide (ex. `emsi_backend`).
+  - *Astuce* : si votre PostgreSQL Windows n’a pas `pgvector`, vous pouvez lancer uniquement le conteneur base de données avec `docker compose up -d postgres` (accessible sur `127.0.0.1:5433`, utilisateur `emsi`, mot de passe `emsi_dev_password`, base `emsi_backend`).
 
 Cloner le dépôt et ouvrir le dossier du projet dans PowerShell.
 
@@ -63,20 +138,27 @@ Set-Location university-assistant
 
 ### Backend
 
-Installer le backend depuis la racine du dépôt, dans un premier terminal PowerShell.
+Installer le backend et les dépendances du moteur RAG depuis la racine du dépôt, dans un premier terminal PowerShell.
 
 ```powershell
 Set-Location backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install numpy pypdf python-docx pdfplumber pgvector sentence-transformers pymupdf ftfy python-pptx
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Renseigner `DATABASE_URL` et `JWT_SECRET` dans `backend/.env`. Exemple d’URL à adapter au compte PostgreSQL local.
+Renseigner `DATABASE_URL`, `JWT_SECRET`, et la configuration RAG dans `backend/.env` :
 
 ```dotenv
 DATABASE_URL=postgresql+psycopg://UTILISATEUR:MOT_DE_PASSE@127.0.0.1:5432/emsi_backend
+RAG_ENABLED=true
+RAG_THRESHOLD=0.65
+GEMINI_API_KEY=votre_cle_gemini
+LLM_MODEL=gemini-3.5-flash-lite
 ```
+
+*(Si vous utilisez le conteneur Docker Postgres seul, utilisez le port `5433` dans `DATABASE_URL` : `postgresql+psycopg://emsi:emsi_dev_password@127.0.0.1:5433/emsi_backend`.)*
 
 Pour générer un secret JWT, lancer la commande suivante et enregistrer sa sortie dans `JWT_SECRET`. Le fichier `.env` reste privé. [Configuration backend](backend/.env.example)
 
@@ -179,6 +261,7 @@ Les routes Microsoft Entra existent en option. Leur utilisation nécessite une a
 | `POST /auth/password/forgot`, `POST /auth/password/reset` | Envoi et validation d’un lien temporaire de récupération |
 | `GET /conversations`, `POST /conversations` | Liste privée et création |
 | `GET`, `PATCH`, `DELETE /conversations/{id}` | Lecture, renommage et suppression par le propriétaire |
+| `POST /conversations/{id}/messages` | Envoi d’une question au moteur RAG et sauvegarde de la réponse sourcée |
 | `GET /documents`, `POST /documents`, `PATCH /documents/{id}` | Liste, import et désactivation par un admin |
 | `GET /documents/page` | Recherche, filtres et pagination documentaire par un admin |
 | `DELETE /documents/{id}` | Suppression définitive du document et de ses chunks |
@@ -209,12 +292,18 @@ py -3.12 -m venv .venv
 
 ## Tests et qualité du code
 
-Depuis `backend/`.
+Depuis `backend/` :
 
 ```powershell
-.\.venv\Scripts\ruff.exe format
-.\.venv\Scripts\ruff.exe check
-.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing
+```
+
+Depuis la racine (qualité Python & vérification du référentiel documentaire) :
+
+```powershell
+.\venv\Scripts\python.exe -m ruff check backend/app backend/tests tests/unit/test_corpus_index.py
+.\venv\Scripts\python.exe -m black --check backend/app backend/tests tests/unit/test_corpus_index.py
+.\venv\Scripts\python.exe -m pytest tests/unit/test_corpus_index.py
 ```
 
 Les tests de l’API utilisent une base SQLite en mémoire. Les tests des demandes d’accès, de l’envoi des identifiants et de la première connexion simulent l’envoi de mails.

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ChevronLeft, ChevronRight, FileText, Power, RefreshCw, RotateCcw, Search, Trash2,
+  ChevronLeft, ChevronRight, FileText, Loader2, Power, RefreshCw, RotateCcw, Search, Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -142,6 +142,7 @@ export function DocumentsPanel() {
     error: string | null;
   }>({ key: "", data: null, error: null });
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Document | null>(null);
@@ -199,6 +200,7 @@ export function DocumentsPanel() {
       if (payload.get(name) === "") payload.delete(name);
     }
     setBusy(true);
+    setUploading(true);
     setError(null);
     setNotice(null);
     try {
@@ -210,6 +212,7 @@ export function DocumentsPanel() {
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
+      setUploading(false);
       setBusy(false);
     }
   }
@@ -273,8 +276,14 @@ export function DocumentsPanel() {
             ))}
           </div>
         </details>
-        <button type="submit" data-surface="primary" disabled={busy || loading} className="rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50">
-          Importer
+        <button
+          type="submit"
+          data-surface="primary"
+          disabled={loading || busy}
+          className="inline-flex items-center gap-2 rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50"
+        >
+          {uploading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {uploading ? "Importation en cours..." : "Importer"}
         </button>
       </form>
 

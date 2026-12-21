@@ -1,4 +1,4 @@
-name: CI — Qualité, Tests et Build
+name: CI/CD — Qualité, Tests, Build et Déploiement
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   backend-quality-and-tests:
@@ -24,10 +25,10 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Installer les dépendances backend et outils qualité
+      - name: Installer les dépendances backend, RAG léger et outils qualité
         run: |
           python -m pip install --upgrade pip
-          pip install -e "./backend[dev]" black pytest-cov ruff
+          pip install -e "./backend[dev]" black pytest-cov ruff numpy pypdf python-docx pdfplumber
 
       - name: Vérifier le lint (Ruff)
         run: ruff check backend/app backend/tests tests/unit/test_corpus_index.py
@@ -81,3 +82,27 @@ jobs:
         env:
           JWT_SECRET: ci-validation-secret-placeholder
         run: docker compose config > /dev/null
+
+  deploy:
+    name: CD — Déploiement sur Azure VM
+    needs:
+      - backend-quality-and-tests
+      - frontend-lint-and-build
+      - docker-compose-validate
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Déployer via SSH sur la VM Azure
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          script: |
+            set -e
+            cd ~/university-assistant
+            git fetch origin
+            git checkout -B main origin/main
+            docker compose up --build -d
+            docker image prune -f

@@ -384,6 +384,26 @@ export interface paths {
         patch: operations["rename_conversation_conversations__conversation_id__patch"];
         trace?: never;
     };
+    "/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Message
+         * @description Enregistre la question, interroge le moteur RAG et persiste la réponse.
+         */
+        post: operations["create_message_conversations__conversation_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents": {
         parameters: {
             query?: never;
@@ -399,7 +419,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Document
-         * @description Stocke un fichier et enregistre son import avec le statut uploaded.
+         * @description Stocke un fichier et l’indexe dans le RAG s’il est activé.
          */
         post: operations["upload_document_documents_post"];
         delete?: never;
@@ -447,7 +467,7 @@ export interface paths {
         head?: never;
         /**
          * Deactivate Document
-         * @description Désactive le document en conservant son fichier et ses métadonnées.
+         * @description Désactive le document et le retire de l’index RAG actif.
          */
         patch: operations["deactivate_document_documents__document_id__patch"];
         trace?: never;
@@ -751,6 +771,22 @@ export interface components {
             created_at: string;
             /** Can Resend Credentials */
             can_resend_credentials: boolean;
+        };
+        /**
+         * MessageCreate
+         * @description Question envoyée par l’utilisateur dans une conversation.
+         */
+        MessageCreate: {
+            /** Content */
+            content: string;
+        };
+        /**
+         * MessageExchangeResponse
+         * @description Paire question/réponse enregistrée suite à l’appel RAG.
+         */
+        MessageExchangeResponse: {
+            user_message: components["schemas"]["MessageResponse"];
+            assistant_message: components["schemas"]["MessageResponse"];
         };
         /**
          * MessageResponse
@@ -2432,6 +2468,86 @@ export interface operations {
             };
         };
     };
+    create_message_conversations__conversation_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageExchangeResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_documents_documents_get: {
         parameters: {
             query?: never;
@@ -2686,6 +2802,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
