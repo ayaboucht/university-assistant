@@ -47,6 +47,7 @@ services:
       RAG_ENABLED: ${RAG_ENABLED:-true}
       RAG_EMBEDDER: ${RAG_EMBEDDER:-sentence_transformer}
       RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-intfloat/multilingual-e5-small}
+      RAG_THRESHOLD: ${RAG_THRESHOLD:-0.65}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
       LLM_API_KEY: ${LLM_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

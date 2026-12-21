@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     rag_embedder: Literal["sentence_transformer", "hashing"] = "sentence_transformer"
     rag_embedding_model: str = "intfloat/multilingual-e5-small"
     rag_threshold: float | None = None
+    rag_top_k: int = 10
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     llm_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
