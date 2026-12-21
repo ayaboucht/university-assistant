@@ -22,6 +22,13 @@ function conversationTitle(text: string): string {
     : `${title.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`;
 }
 
+function createTempId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 async function removeConversation(id: string): Promise<void> {
   try {
     await requestApi<void>(`${CONVERSATIONS_PATH}/${encodeURIComponent(id)}`, {
@@ -155,14 +162,14 @@ export function useBackendChat(): ChatContextValue {
     setIsMutating(true);
     setError(null);
     const optimisticUser: ChatMessage = {
-      id: crypto.randomUUID(),
+      id: createTempId(),
       role: "user",
       content,
       sources: [],
       editable: true,
     };
     const optimisticAssistant: ChatMessage = {
-      id: crypto.randomUUID(),
+      id: createTempId(),
       role: "assistant",
       content: "",
       sources: [],
