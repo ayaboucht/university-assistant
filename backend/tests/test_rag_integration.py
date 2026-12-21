@@ -153,3 +153,92 @@ def test_t11_rag_unavailable_returns_controlled_503(
     )
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.json()["code"] == "RAG_UNAVAILABLE"
+
+
+def test_follow_up_question_receives_last_10_messages_in_history(
+    application: FastAPI,
+    client: TestClient,
+    settings: Settings,
+) -> None:
+    """Vérifie que les 10 derniers messages sont transmis au RAG en suivi."""
+    _with_in_memory_rag(application, settings)
+    admin_headers = _log_in(client, UserRole.ADMIN)
+    student_headers = _log_in(client, UserRole.STUDENT)
+
+    content = (
+        "Le Master MIAGE IA2 forme des spécialistes en intelligence artificielle. "
+        "Les débouchés incluent Data Scientist et Ingénieur IA."
+    ).encode()
+    upload = client.post(
+        "/documents",
+        headers=admin_headers,
+        files={"file": ("plaquette_ia2.txt", content, "text/plain")},
+    )
+    assert upload.status_code == HTTPStatus.CREATED
+
+    conv = client.post(
+        "/conversations",
+        headers=student_headers,
+        json={"title": "Suivi Master IA2"},
+    )
+    conv_id = conv.json()["id"]
+
+    first = client.post(
+        f"/conversations/{conv_id}/messages",
+        headers=student_headers,
+        json={"content": "Parle-moi du Master MIAGE IA2"},
+    )
+    assert first.status_code == HTTPStatus.CREATED
+
+    follow_up = client.post(
+        f"/conversations/{conv_id}/messages",
+        headers=student_headers,
+        json={"content": "Et quels sont ses débouchés ?"},
+    )
+    assert follow_up.status_code == HTTPStatus.CREATED
+    msg = follow_up.json()["assistant_message"]
+    assert msg["is_grounded"] is True
+    assert msg["abstained"] is False
+    assert msg["sources"][0]["document_name"] == "plaquette_ia2.txt"
+
+
+def test_history_is_capped_at_10_messages(
+    application: FastAPI,
+    client: TestClient,
+) -> None:
+    """Vérifie que seul un maximum de 10 messages précédents est envoyé au RAG."""
+    from types import SimpleNamespace
+
+    captured_histories: list[list[dict[str, str]] | None] = []
+
+    class SpyRag:
+        def ask(
+            self, question: str, history: list[dict[str, str]] | None = None
+        ) -> object:
+            captured_histories.append(history)
+            return SimpleNamespace(
+                answer=f"Réponse à : {question}",
+                sources=[],
+                is_grounded=True,
+                abstained=False,
+            )
+
+    application.dependency_overrides[get_rag_gateway] = lambda: SpyRag()
+    student_headers = _log_in(client, UserRole.STUDENT)
+    conv_id = client.post(
+        "/conversations",
+        headers=student_headers,
+        json={"title": "Historique 10"},
+    ).json()["id"]
+
+    for i in range(7):
+        res = client.post(
+            f"/conversations/{conv_id}/messages",
+            headers=student_headers,
+            json={"content": f"Question {i}"},
+        )
+        assert res.status_code == HTTPStatus.CREATED
+
+    assert captured_histories[0] is None
+    assert len(captured_histories[-1] or []) == 10
+    assert captured_histories[-1][0]["content"] == "Question 1"

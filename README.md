@@ -14,33 +14,41 @@ L’Assistant IA EMSI aide les étudiants à poser des questions sur les études
 
 | Couche | Technologies | Rôle |
 | --- | --- | --- |
-| Interface | Next.js, React, TypeScript, Tailwind CSS | Inscription, chat, historique, profil et administration |
-| API | FastAPI, Uvicorn, Pydantic v2 | Comptes, droits, conversations et documents |
-| Persistance | PostgreSQL, SQLAlchemy 2, psycopg 3, Alembic | Données de l’application et migrations |
+| Interface | Next.js, React, TypeScript, Tailwind CSS | Inscription, chat RAG, historique, profil et administration |
+| API | FastAPI, Uvicorn, Pydantic v2 | Comptes, droits, conversations, documents et passerelle RAG |
+| Moteur RAG | `emsi_rag`, `eduai_pipeline` (PyMuPDF, `HierarchicalChunker`), `intfloat/multilingual-e5-small`, Gemini | Extraction hiérarchique, embeddings, recherche hybride (10 derniers messages) et réponses sourcées |
+| Persistance & Vecteurs | PostgreSQL 16 + `pgvector`, SQLAlchemy 2, psycopg 3, Alembic | Données applicatives, historique et index vectoriel HNSW (`rag_chunks`) |
 | Authentification | Argon2id, PyJWT, SMTP | Mots de passe hachés, sessions et envoi des identifiants provisoires |
+| DevOps & Qualité | Docker, Docker Compose, GitHub Actions, Pytest, Ruff, Black, SonarQube | Conteneurisation, CI/CD, tests automatisés et analyse qualité |
 
-Le navigateur communique avec Next.js. Next.js conserve le JWT dans un cookie `HttpOnly` et transmet le jeton à FastAPI. FastAPI contrôle le rôle et vérifie la propriété des conversations sur les routes concernées.
+Le navigateur communique avec Next.js. Next.js conserve le JWT dans un cookie `HttpOnly` et transmet le jeton à FastAPI. FastAPI contrôle le rôle, vérifie la propriété des conversations et orchestre les appels au moteur RAG et à PostgreSQL/`pgvector`.
 
 ## Structure du dépôt
 
 ```text
 university-assistant/
+├── .github/workflows/ci.yml   # Pipeline CI (Ruff, Black, Pytest, Next.js, Docker)
+├── docker-compose.yml         # Orchestration Postgres (pgvector), Backend et Frontend
+├── .env.docker.example        # Modèle de variables d'environnement pour Docker
+├── sonar-project.properties   # Configuration de l’analyse SonarQube
 ├── backend/
-│   ├── app/                  # API FastAPI et modèles
-│   ├── alembic/              # Migrations PostgreSQL
-│   ├── tests/               # Tests de l’API
+│   ├── app/                   # API FastAPI, modèles et pont RAG (rag_bridge.py)
+│   ├── alembic/               # Migrations PostgreSQL
+│   ├── eduai_pipeline/        # Extraction PDF/TXT et chunking hiérarchique
+│   ├── tests/                 # Tests API, auth, corpus et intégration RAG
+│   ├── Dockerfile
 │   ├── .env.example
 │   └── pyproject.toml
 ├── frontend/
-│   ├── src/app/              # Pages Next.js et routes qui relaient l’API
-│   ├── src/components/       # Interface du chat et de l’administration
-│   ├── public/               # Images et ressources statiques
+│   ├── src/app/               # Pages Next.js et routes API proxy
+│   ├── src/components/        # Interface du chat et de l’administration
+│   ├── public/                # Images et ressources statiques
+│   ├── Dockerfile
 │   └── .env.example
-├── data/                     # Corpus et inventaire documentaire
-├── scripts/                  # Audit du corpus
-├── src/                      # Composants et expérimentations RAG
-├── notebooks/
-├── tests/                    # Tests du code Python à la racine et jeu de questions
+├── rag/                       # Package autonome emsi_rag (embeddings, store, LLM, tests)
+├── data/                      # Corpus et inventaire documentaire (corpus_index.csv)
+├── scripts/                   # Audit du corpus
+├── tests/                     # Tests du corpus et jeu de questions QA
 └── docs/
 ```
 
@@ -101,7 +109,7 @@ Pour créer votre premier compte administrateur en local :
 docker compose ps
 docker compose logs -f backend
 
-# Vérifier les chunks indexés dans pgvector
+# Vérifier les chunks indexés dans pgvector (ou via pgAdmin sur localhost:5433)
 docker compose exec -T postgres psql -U emsi -d emsi_backend -c "SELECT document_name, count(*) AS nb_chunks FROM rag_chunks GROUP BY document_name;"
 
 # Arrêter les conteneurs (les données PostgreSQL et uploads sont conservées)
@@ -118,7 +126,8 @@ docker compose up --build -d backend
 ### Prérequis
 
 - Git, Python 3.11 à 3.13 (Python 3.12 recommandé) et Node.js ≥ 20.9 avec npm.
-- Un serveur PostgreSQL local avec une base vide, par exemple `emsi_backend`, et un utilisateur autorisé à y créer les tables.
+- Un serveur PostgreSQL 16 avec l’extension **`pgvector`** installée et une base vide (ex. `emsi_backend`).
+  - *Astuce* : si votre PostgreSQL Windows n’a pas `pgvector`, vous pouvez lancer uniquement le conteneur base de données avec `docker compose up -d postgres` (accessible sur `127.0.0.1:5433`, utilisateur `emsi`, mot de passe `emsi_dev_password`, base `emsi_backend`).
 
 Cloner le dépôt et ouvrir le dossier du projet dans PowerShell.
 
@@ -129,20 +138,27 @@ Set-Location university-assistant
 
 ### Backend
 
-Installer le backend depuis la racine du dépôt, dans un premier terminal PowerShell.
+Installer le backend et les dépendances du moteur RAG depuis la racine du dépôt, dans un premier terminal PowerShell.
 
 ```powershell
 Set-Location backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install numpy pypdf python-docx pdfplumber pgvector sentence-transformers pymupdf ftfy python-pptx
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Renseigner `DATABASE_URL` et `JWT_SECRET` dans `backend/.env`. Exemple d’URL à adapter au compte PostgreSQL local.
+Renseigner `DATABASE_URL`, `JWT_SECRET`, et la configuration RAG dans `backend/.env` :
 
 ```dotenv
 DATABASE_URL=postgresql+psycopg://UTILISATEUR:MOT_DE_PASSE@127.0.0.1:5432/emsi_backend
+RAG_ENABLED=true
+RAG_THRESHOLD=0.65
+GEMINI_API_KEY=votre_cle_gemini
+LLM_MODEL=gemini-3.5-flash-lite
 ```
+
+*(Si vous utilisez le conteneur Docker Postgres seul, utilisez le port `5433` dans `DATABASE_URL` : `postgresql+psycopg://emsi:emsi_dev_password@127.0.0.1:5433/emsi_backend`.)*
 
 Pour générer un secret JWT, lancer la commande suivante et enregistrer sa sortie dans `JWT_SECRET`. Le fichier `.env` reste privé. [Configuration backend](backend/.env.example)
 

@@ -32,6 +32,7 @@ CONVERSATION_ERRORS = {
     HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
 }
 RENAME_TITLE_MAX_LENGTH = 120
+CONVERSATION_HISTORY_LIMIT = 10
 
 
 class ConversationCreate(BaseModel):
@@ -250,8 +251,23 @@ def create_message(
             "RAG_UNAVAILABLE",
         )
 
+    history_rows = session.scalars(
+        select(Message)
+        .where(Message.conversation_id == conversation.id)
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(CONVERSATION_HISTORY_LIMIT)
+    ).all()
+    history = [
+        {"role": msg.role.value, "content": msg.content}
+        for msg in reversed(history_rows)
+    ]
+
     try:
-        rag_answer = rag.ask(payload.content)
+        rag_answer = (
+            rag.ask(payload.content, history=history)
+            if history
+            else rag.ask(payload.content)
+        )
     except Exception as error:
         raise ApiError(
             HTTPStatus.SERVICE_UNAVAILABLE,
