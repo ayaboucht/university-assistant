@@ -107,8 +107,13 @@ export function MessageItem({ message, isStreaming, isBusy, onEdit }: MessageIte
   return (
     <div
       data-surface="message"
-      className={`flex items-start gap-3 rounded-2xl border p-4 ${
-        isUser ? "border-emerald-200 bg-emsi-light" : "border-emerald-100 bg-white"
+      data-message-role={message.role}
+      className={`flex items-start gap-3 rounded-2xl border p-3 sm:p-4 ${
+        isUser
+          ? "ml-auto max-w-[88%] flex-row-reverse border-emerald-200 bg-emsi-light sm:max-w-[78%]"
+          : "mr-auto max-w-[94%] border-emerald-100 bg-white"
+      } ${
+        editing ? "w-full" : "w-fit"
       }`}
     >
       <span
@@ -160,7 +165,7 @@ export function MessageItem({ message, isStreaming, isBusy, onEdit }: MessageIte
         )}
         {message.sources.length > 0 && <SourcesPanel sources={message.sources} />}
         {!editing && (canCopy || onEdit) && (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
+          <div className={`mt-2 flex flex-wrap items-center gap-1 ${isUser ? "justify-end" : ""}`}>
             {canCopy && <CopyButton text={message.content} />}
             {onEdit && (
               <button

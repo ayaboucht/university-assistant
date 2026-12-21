@@ -20,6 +20,7 @@ from app.config import Settings
 from app.db import get_db
 from app.main import create_app
 from app.models import (
+    Chunk,
     Conversation,
     Document,
     Message,
@@ -58,6 +59,7 @@ def db_engine() -> Iterator[Engine]:
         Conversation.__table__,
         Message.__table__,
         Document.__table__,
+        Chunk.__table__,
     )
     for source in (
         *models,

@@ -8,6 +8,7 @@ from functools import partial
 from hashlib import sha256
 from http import HTTPStatus
 from itertools import chain
+from logging import getLogger
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from typing import BinaryIO
@@ -15,12 +16,15 @@ from typing import BinaryIO
 from fastapi import UploadFile
 
 from .errors import ApiError
+from .models.document import SHA256_HEX_LENGTH
 
 COPY_CHUNK_BYTES = 1024 * 1024
 PDF_EXTENSION = ".pdf"
 TEXT_EXTENSION = ".txt"
 PDF_HEADER_WINDOW = 1024
 PDF_HEADER = b"%PDF-"
+
+logger = getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,56 @@ class StagedUpload:
     def store(self) -> None:
         """Publie le fichier au chemin calculé à partir de son empreinte."""
         self.path.replace(self.path.with_name(f"{self.sha256}{self.extension}"))
+
+
+@contextmanager
+def stage_document_removal(
+    upload_dir: Path, filename: str, fingerprint: str
+) -> Iterator[None]:
+    """Met le fichier de côté jusqu’à la validation de sa suppression en base."""
+    extension = PurePosixPath(filename).suffix.lower()
+    if (
+        extension not in {PDF_EXTENSION, TEXT_EXTENSION}
+        or len(fingerprint) != SHA256_HEX_LENGTH
+        or any(char not in "0123456789abcdef" for char in fingerprint)
+    ):
+        yield
+        return
+
+    source = upload_dir / f"{fingerprint}{extension}"
+    backup: Path | None = None
+    try:
+        if source.exists() or source.is_symlink():
+            with NamedTemporaryFile(
+                dir=upload_dir, prefix=".delete-", delete=False
+            ) as temporary_file:
+                backup = Path(temporary_file.name)
+            try:
+                source.replace(backup)
+            except OSError:
+                backup.unlink(missing_ok=True)
+                backup = None
+                raise
+        try:
+            yield
+        except BaseException:
+            if backup is not None:
+                backup.replace(source)
+            raise
+        else:
+            if backup is not None:
+                try:
+                    backup.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning(
+                        "Le fichier documentaire supprimé reste en attente de nettoyage."
+                    )
+    except OSError as error:
+        raise ApiError(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            "Le stockage des documents est indisponible.",
+            "DOCUMENT_STORAGE_UNAVAILABLE",
+        ) from error
 
 
 def unsupported_document(detail: str) -> ApiError:

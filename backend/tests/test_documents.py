@@ -1,19 +1,25 @@
-"""Tests de l’import et de la désactivation des documents."""
+"""Tests de l’import, de la consultation et de la suppression des documents."""
 
 from hashlib import sha256
 from http import HTTPStatus
 from pathlib import Path
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import UserRole
+from app.models import Chunk, Document, DocumentStatus, UserRole
+from app.uploads import stage_document_removal
 
 DOCUMENTS_PATH = "/documents"
 DOCUMENT_PATH = f"{DOCUMENTS_PATH}/00000000-0000-0000-0000-000000000001"
+PAGE_PATH = f"{DOCUMENTS_PATH}/page"
 PDF_CONTENT = (
     b"%PDF-1.4\n"
     b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
@@ -191,7 +197,13 @@ def test_rejects_invalid_upload(
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("GET", DOCUMENTS_PATH), ("POST", DOCUMENTS_PATH), ("PATCH", DOCUMENT_PATH)],
+    [
+        ("GET", DOCUMENTS_PATH),
+        ("GET", PAGE_PATH),
+        ("POST", DOCUMENTS_PATH),
+        ("PATCH", DOCUMENT_PATH),
+        ("DELETE", DOCUMENT_PATH),
+    ],
 )
 @pytest.mark.parametrize(
     ("role", "status", "code"),
@@ -208,7 +220,7 @@ def test_document_routes_require_admin(
     status: HTTPStatus,
     code: str,
 ) -> None:
-    """Refuse les trois opérations à un étudiant ou à un client sans JWT."""
+    """Refuse les opérations documentaires à un étudiant ou un client sans JWT."""
     headers = log_in(client, role) if role else {}
     response = client.request(
         method,
@@ -253,3 +265,207 @@ def test_deactivation_of_unknown_document(
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert response.json()["code"] == "DOCUMENT_NOT_FOUND"
+
+
+def test_admin_deletes_document_and_its_chunks(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    settings: Settings,
+    db_engine: Engine,
+) -> None:
+    """Supprime le fichier et chaque chunk associé en conservant les autres documents."""
+    first = client.post(DOCUMENTS_PATH, headers=admin_headers, files=PDF_UPLOAD).json()
+    other = client.post(
+        DOCUMENTS_PATH,
+        headers=admin_headers,
+        files={"file": ("Autre.txt", TEXT_CONTENT, "text/plain")},
+    ).json()
+    first_id = UUID(first["id"])
+    other_id = UUID(other["id"])
+    with Session(db_engine) as session, session.begin():
+        session.add_all(
+            [
+                Chunk(document_id=first_id, page=1, chunk_index=0, text="Premier"),
+                Chunk(document_id=first_id, page=2, chunk_index=1, text="Second"),
+                Chunk(document_id=other_id, page=1, chunk_index=0, text="Autre"),
+            ]
+        )
+
+    response = client.delete(f"{DOCUMENTS_PATH}/{first_id}", headers=admin_headers)
+    assert response.status_code == HTTPStatus.NO_CONTENT
+    assert not response.content
+    with Session(db_engine) as session:
+        assert session.get(Document, first_id) is None
+        assert not list(
+            session.scalars(select(Chunk).where(Chunk.document_id == first_id))
+        )
+        assert (
+            len(
+                list(
+                    session.scalars(select(Chunk).where(Chunk.document_id == other_id))
+                )
+            )
+            == 1
+        )
+    assert not (settings.upload_dir / f"{first['sha256']}.pdf").exists()
+    assert (settings.upload_dir / f"{other['sha256']}.txt").exists()
+    assert client.get(DOCUMENTS_PATH, headers=admin_headers).json() == [other]
+    assert client.post(
+        DOCUMENTS_PATH, headers=admin_headers, files=PDF_UPLOAD
+    ).status_code == (HTTPStatus.CREATED)
+
+
+def test_document_removal_failure_preserves_database_and_file(
+    client: TestClient, admin_headers: dict[str, str], settings: Settings
+) -> None:
+    """Une panne de stockage laisse le document disponible pour une nouvelle tentative."""
+    created = client.post(DOCUMENTS_PATH, headers=admin_headers, files=PDF_UPLOAD)
+    document = created.json()
+    path = f"{DOCUMENTS_PATH}/{document['id']}"
+    with patch("app.uploads.Path.replace", side_effect=OSError("Disque indisponible")):
+        response = client.delete(path, headers=admin_headers)
+    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert response.json()["code"] == "DOCUMENT_STORAGE_UNAVAILABLE"
+    assert client.get(DOCUMENTS_PATH, headers=admin_headers).json() == [document]
+    assert (
+        settings.upload_dir / f"{document['sha256']}.pdf"
+    ).read_bytes() == PDF_CONTENT
+    assert (
+        client.delete(path, headers=admin_headers).status_code == HTTPStatus.NO_CONTENT
+    )
+
+
+def test_staged_removal_restores_file_if_database_operation_fails(
+    settings: Settings,
+) -> None:
+    """Restaure le fichier déplacé lorsque la transaction ne peut pas être validée."""
+    settings.upload_dir.mkdir()
+    fingerprint = sha256(TEXT_CONTENT).hexdigest()
+    path = settings.upload_dir / f"{fingerprint}.txt"
+    path.write_bytes(TEXT_CONTENT)
+    with (
+        pytest.raises(RuntimeError, match="transaction"),
+        stage_document_removal(settings.upload_dir, "Reglement.txt", fingerprint),
+    ):
+        assert not path.exists()
+        raise RuntimeError("transaction interrompue")
+    assert path.read_bytes() == TEXT_CONTENT
+    assert list(settings.upload_dir.iterdir()) == [path]
+
+
+def test_delete_works_when_stored_file_is_already_missing(
+    client: TestClient, admin_headers: dict[str, str], settings: Settings
+) -> None:
+    """Retire une entrée historique même si le fichier local est absent."""
+    document = client.post(
+        DOCUMENTS_PATH, headers=admin_headers, files=PDF_UPLOAD
+    ).json()
+    (settings.upload_dir / f"{document['sha256']}.pdf").unlink()
+    assert (
+        client.delete(
+            f"{DOCUMENTS_PATH}/{document['id']}", headers=admin_headers
+        ).status_code
+        == HTTPStatus.NO_CONTENT
+    )
+    assert client.get(DOCUMENTS_PATH, headers=admin_headers).json() == []
+
+
+def test_delete_unknown_document(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """Retourne une erreur contrôlée lorsqu’un document est absent."""
+    result = client.delete(DOCUMENT_PATH, headers=admin_headers)
+    assert result.status_code == HTTPStatus.NOT_FOUND
+    assert result.json()["code"] == "DOCUMENT_NOT_FOUND"
+
+
+def test_document_page_search_filters_and_pagination(
+    client: TestClient, admin_headers: dict[str, str], db_engine: Engine
+) -> None:
+    """Applique les critères avant pagination et conserve une liste déterministe."""
+    documents = []
+    for number in range(7):
+        filename = "Planning.pdf" if number == 0 else f"Notes-{number}.txt"
+        content = PDF_CONTENT if number == 0 else f"Document {number}".encode()
+        response = client.post(
+            DOCUMENTS_PATH,
+            headers=admin_headers,
+            files={"file": (filename, content)},
+            data={
+                "category": "Examens" if number < 3 else "Scolarité",
+                "program": "IIR",
+            },
+        )
+        assert response.status_code == HTTPStatus.CREATED
+        documents.append(response.json())
+    with Session(db_engine) as session, session.begin():
+        first = session.get_one(Document, UUID(documents[0]["id"]))
+        first.status = DocumentStatus.INDEXED
+        first.is_active = False
+
+    page1 = client.get(PAGE_PATH, headers=admin_headers, params={"page_size": 3}).json()
+    page2 = client.get(
+        PAGE_PATH, headers=admin_headers, params={"page": 2, "page_size": 3}
+    ).json()
+    page3 = client.get(
+        PAGE_PATH, headers=admin_headers, params={"page": 99, "page_size": 3}
+    ).json()
+    assert page1["total"] == page2["total"] == page3["total"] == 7
+    assert page1["page"] == 1 and page2["page"] == 2 and page3["page"] == 3
+    assert [len(page["items"]) for page in (page1, page2, page3)] == [3, 3, 1]
+    assert (
+        len({item["id"] for page in (page1, page2, page3) for item in page["items"]})
+        == 7
+    )
+    assert page1["categories"] == ["Examens", "Scolarité"]
+
+    matching = client.get(
+        PAGE_PATH,
+        headers=admin_headers,
+        params={
+            "search": "PLANNING",
+            "category": "Examens",
+            "status": "indexed",
+            "is_active": "false",
+            "file_type": "pdf",
+        },
+    ).json()
+    assert matching["total"] == 1
+    assert matching["items"][0]["id"] == documents[0]["id"]
+    assert (
+        client.get(PAGE_PATH, headers=admin_headers, params={"search": "iir"}).json()[
+            "total"
+        ]
+        == 7
+    )
+    assert (
+        client.get(PAGE_PATH, headers=admin_headers, params={"search": "%"}).json()[
+            "total"
+        ]
+        == 0
+    )
+    assert (
+        client.get(
+            PAGE_PATH, headers=admin_headers, params={"is_active": "true"}
+        ).json()["total"]
+        == 6
+    )
+    assert (
+        client.get(
+            PAGE_PATH, headers=admin_headers, params={"category": "Scolarité"}
+        ).json()["total"]
+        == 4
+    )
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"page": 0}, {"page_size": 51}, {"status": "other"}, {"file_type": "doc"}],
+)
+def test_document_page_rejects_invalid_query(
+    client: TestClient, admin_headers: dict[str, str], params: dict[str, object]
+) -> None:
+    """Refuse des critères de pagination ou de filtrage invalides."""
+    assert client.get(PAGE_PATH, headers=admin_headers, params=params).status_code == (
+        HTTPStatus.UNPROCESSABLE_ENTITY
+    )

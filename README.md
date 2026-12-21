@@ -165,8 +165,8 @@ Les routes Microsoft Entra existent en option. Leur utilisation nécessite une a
 
 ## Utilisation et API
 
-- **Assistant** permet de démarrer une conversation ou de l’ouvrir depuis l’historique. Le menu **⋯** permet de la renommer ou de la supprimer après confirmation.
-- **Documents** permet à un administrateur d’importer un PDF ou un TXT et de consulter ses métadonnées. La désactivation conserve le fichier et le retire du corpus actif. Les doublons sont détectés par empreinte SHA-256. Les imports sont stockés dans `backend/uploads/` par défaut, via `UPLOAD_DIR`.
+- **Assistant** permet de démarrer une conversation ou de l’ouvrir depuis l’historique. Les questions sont affichées à droite et les réponses de l’assistant à gauche. Le menu **⋯** permet de la renommer ou de la supprimer après confirmation.
+- **Documents** permet à un administrateur d’importer un PDF ou un TXT et de consulter ses métadonnées. La liste est paginée et filtrable par recherche, catégorie, format, statut d’indexation et état actif. La désactivation conserve le fichier et le retire du corpus actif. La suppression définitive retire le document, ses chunks associés en base et son fichier importé, après confirmation. Les doublons sont détectés par empreinte SHA-256. Les imports sont stockés dans `backend/uploads/` par défaut, via `UPLOAD_DIR`.
 - **Comptes** donne aux administrateurs les commandes de création, de filtrage et de gestion des rôles, des accès et des comptes.
 - **Profil** présente le compte et ses droits. **Paramètres** regroupe les préférences de lecture, dont la taille du texte, l’affichage progressif des réponses et l’ouverture des sources. Ces préférences sont stockées dans le navigateur.
 
@@ -180,6 +180,8 @@ Les routes Microsoft Entra existent en option. Leur utilisation nécessite une a
 | `GET /conversations`, `POST /conversations` | Liste privée et création |
 | `GET`, `PATCH`, `DELETE /conversations/{id}` | Lecture, renommage et suppression par le propriétaire |
 | `GET /documents`, `POST /documents`, `PATCH /documents/{id}` | Liste, import et désactivation par un admin |
+| `GET /documents/page` | Recherche, filtres et pagination documentaire par un admin |
+| `DELETE /documents/{id}` | Suppression définitive du document et de ses chunks |
 | `POST /admin/users/invitations`, `POST /admin/users/promotions` | Invitation et promotion par un admin |
 | `POST /admin/users/invitations/resend` | Renvoi des identifiants provisoires avant la première connexion |
 | `GET /admin/users/invitations/accepted` | Historique des comptes créés sur invitation |
