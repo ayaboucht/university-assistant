@@ -1,8 +1,10 @@
 """Pont entre l’API FastAPI et le package autonome emsi_rag."""
 
 import logging
+import re
 import shutil
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Any, Protocol
@@ -12,11 +14,24 @@ from fastapi import Depends
 from .config import Settings
 from .dependencies import get_settings
 
+_FOLLOW_UP_RE = re.compile(
+    r"^(?:et|mais|sinon|puis)\b|\b(?:ses|son|sa|leur|leurs|celui|celle|ceux|celles|ce\s+master|cette\s+fili[eè]re|ce\s+document|il|elle|ils|elles)\b",
+    re.IGNORECASE,
+)
+
+
+def _needs_history_context(question: str) -> bool:
+    """Détecte si la question dépend du tour précédent pour la recherche."""
+    words = question.split()
+    return len(words) <= 6 or bool(_FOLLOW_UP_RE.search(question))
+
 
 class RagGateway(Protocol):
     """Interface minimale attendue par les routes backend."""
 
-    def ask(self, question: str) -> Any:
+    def ask(
+        self, question: str, history: Sequence[Mapping[str, str]] | None = None
+    ) -> Any:
         """Interroge le moteur RAG et retourne un objet RagAnswer."""
 
     def ingest_file(
@@ -93,9 +108,101 @@ class EmsiRagGateway:
             threshold=threshold,
         )
 
-    def ask(self, question: str) -> Any:
-        """Interroge le moteur RAG."""
-        return self._service.ask(question)
+    def ask(
+        self, question: str, history: Sequence[Mapping[str, str]] | None = None
+    ) -> Any:
+        """Interroge le moteur RAG en tenant compte des derniers échanges."""
+        if not history:
+            return self._service.ask(question)
+
+        from emsi_rag.models import RagAnswer, Source
+        from emsi_rag.service import REFUSAL
+
+        recent_user_questions = [
+            item["content"]
+            for item in history
+            if item.get("role") == "user" and item.get("content")
+        ][-2:]
+        retrieval_query = (
+            " ".join([*recent_user_questions, question])
+            if recent_user_questions and _needs_history_context(question)
+            else question
+        )
+        hits = self._service.retrieve(retrieval_query)
+        if not hits:
+            return RagAnswer(
+                answer=REFUSAL, sources=[], is_grounded=False, abstained=True
+            )
+
+        passages = [
+            f"(Document : {Path(c.document_name).stem}, page {c.page}) {c.text}"
+            for c, _ in hits
+        ]
+        history_lines = [
+            f"{'Étudiant' if item.get('role') == 'user' else 'Assistant'} : {item.get('content', '')}"
+            for item in history
+            if item.get("content")
+        ]
+        history_block = "\n".join(history_lines)
+        hint = (
+            "\n\n[Consignes : Utilise l'historique uniquement pour comprendre le sujet "
+            "de la question actuelle, mais réponds uniquement à partir des extraits. "
+            "Après ta réponse, termine par une dernière ligne "
+            "[SOURCES: numéros des extraits utilisés, ex. 1,3].]"
+        )
+        contextual_question = (
+            f"Historique récent de la conversation :\n{history_block}\n\n"
+            f"Question actuelle : {question}{hint}"
+        )
+        answer = self._service.llm.generate(contextual_question, passages)
+        if answer.strip().upper().startswith("INSUFFISANT"):
+            return RagAnswer(
+                answer=REFUSAL, sources=[], is_grounded=False, abstained=True
+            )
+        if answer.strip().upper().startswith("PRECISER"):
+            ask_text = answer.split(":", 1)[1].strip() if ":" in answer else ""
+            return RagAnswer(
+                answer=ask_text
+                or "Pouvez-vous préciser votre classe ou votre filière ?",
+                sources=[],
+                is_grounded=False,
+                abstained=False,
+            )
+
+        match = re.search(
+            r"\[SOURCES?\s*:\s*([\d,\s]+)\]\s*$", answer.strip(), re.IGNORECASE
+        )
+        if match:
+            answer = answer.strip()[: match.start()].strip()
+            indices = sorted({int(x) for x in re.findall(r"\d+", match.group(1))})
+            used = [hits[n - 1] for n in indices if 1 <= n <= len(hits)]
+            hits = used or hits
+
+        answer = re.sub(
+            r"\s*[\[(]\s*Extraits?\s*\d+(?:\s*(?:,|et|et\s)\s*\d+)*\s*[\])]",
+            "",
+            answer,
+            flags=re.IGNORECASE,
+        ).strip()
+
+        sources, seen = [], set()
+        for chunk, _ in hits:
+            key = (chunk.document_name, chunk.page)
+            if key in seen:
+                continue
+            seen.add(key)
+            sources.append(
+                Source(
+                    document_name=chunk.document_name,
+                    page=chunk.page,
+                    excerpt=chunk.text[:300],
+                )
+            )
+            if len(sources) == self._service.max_sources:
+                break
+        return RagAnswer(
+            answer=answer, sources=sources, is_grounded=True, abstained=False
+        )
 
     def ingest_file(
         self, file_path: Path, document_name: str, category: str | None = None
