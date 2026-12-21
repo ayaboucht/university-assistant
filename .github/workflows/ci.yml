@@ -93,7 +93,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Vérifier si la VM Azure est démarrée
+        id: check_vm
+        env:
+          VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+        run: |
+          if [ -n "$VM_HOST" ] && timeout 3 bash -c "cat < /dev/null > /dev/tcp/$VM_HOST/22" 2>/dev/null; then
+            echo "online=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "VM Azure arrêtée ou injoignable — déploiement ignoré."
+            echo "online=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Déployer via SSH sur la VM Azure
+        if: steps.check_vm.outputs.online == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.AZURE_VM_HOST }}
