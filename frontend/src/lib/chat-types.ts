@@ -8,7 +8,6 @@ export interface ChatMessage {
   role: MessageRole;
   content: string;
   sources: Source[];
-  editable?: boolean;
 }
 
 export interface ConversationSummary {

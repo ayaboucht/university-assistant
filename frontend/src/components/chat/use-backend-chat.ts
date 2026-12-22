@@ -7,10 +7,7 @@ import { ApiError, errorMessage, requestApi } from "@/lib/api-response";
 import type { components } from "@/lib/api-schema";
 import type { ChatMessage, Conversation, ConversationSummary } from "@/lib/chat-types";
 
-interface MessageExchangeResponse {
-  user_message: components["schemas"]["MessageResponse"];
-  assistant_message: components["schemas"]["MessageResponse"];
-}
+type MessageExchangeResponse = components["schemas"]["MessageExchangeResponse"];
 
 const CONVERSATIONS_PATH = "/api/conversations";
 const TITLE_MAX_LENGTH = 40;
@@ -138,13 +135,13 @@ export function useBackendChat(): ChatContextValue {
     return detail;
   }
 
-  async function requestRagExchange(conversationId: string, content: string): Promise<MessageExchangeResponse> {
+  async function requestRagExchange(conversationId: string, content: string, messageId?: string): Promise<MessageExchangeResponse> {
     setIsStreaming(true);
     try {
       return await requestApi<MessageExchangeResponse>(
-        `${CONVERSATIONS_PATH}/${encodeURIComponent(conversationId)}/messages`,
+        `${CONVERSATIONS_PATH}/${encodeURIComponent(conversationId)}/messages${messageId ? `/${encodeURIComponent(messageId)}` : ""}`,
         {
-          method: "POST",
+          method: messageId ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content }),
         },
@@ -166,7 +163,6 @@ export function useBackendChat(): ChatContextValue {
       role: "user",
       content,
       sources: [],
-      editable: true,
     };
     const optimisticAssistant: ChatMessage = {
       id: createTempId(),
@@ -194,7 +190,7 @@ export function useBackendChat(): ChatContextValue {
                   (msg) =>
                     msg.id !== optimisticUser.id && msg.id !== optimisticAssistant.id,
                 ),
-                { ...exchange.user_message, editable: true },
+                exchange.user_message,
                 exchange.assistant_message,
               ],
             }
@@ -226,16 +222,47 @@ export function useBackendChat(): ChatContextValue {
       return false;
     }
     const target = activeConversation;
-    const question = target.messages.find(
-      (message) => message.id === messageId && message.editable,
+    const index = target.messages.findIndex(
+      (message) => message.id === messageId && message.role === "user",
     );
-    if (!question) {
+    const question = target.messages[index];
+    const assistant = target.messages[index + 1];
+    if (!question || assistant?.role !== "assistant") {
       return false;
     }
     if (content === question.content) {
       return true;
     }
-    return sendMessage(content);
+
+    function replaceExchange(userMessage: ChatMessage, assistantMessage: ChatMessage) {
+      setActiveConversation((current) =>
+        current?.id === target.id
+          ? {
+              ...current,
+              messages: current.messages.map((message) => {
+                if (message.id === question.id) return userMessage;
+                if (message.id === assistant.id) return assistantMessage;
+                return message;
+              }),
+            }
+          : current,
+      );
+    }
+
+    setIsMutating(true);
+    setError(null);
+    replaceExchange({ ...question, content }, { ...assistant, content: "", sources: [] });
+    try {
+      const exchange = await requestRagExchange(target.id, content, question.id);
+      replaceExchange(exchange.user_message, exchange.assistant_message);
+      return true;
+    } catch (failure) {
+      replaceExchange(question, assistant);
+      setError(errorMessage(failure));
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
   }
 
   function removeFromHistory(ids: Set<string>) {

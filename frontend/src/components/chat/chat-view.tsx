@@ -19,11 +19,12 @@ export function ChatView({ firstName }: { firstName: string }) {
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const messages = activeConversation?.messages;
+  const lastMessageId = messages?.at(-1)?.id;
   const showWelcome = !messages?.length;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages]);
+  }, [activeConversation?.id, lastMessageId]);
 
   function submit() {
     const text = draft.trim();
@@ -68,13 +69,15 @@ export function ChatView({ firstName }: { firstName: string }) {
           <WelcomeScreen firstName={firstName} isBusy={isBusy} sendMessage={sendMessage} />
         ) : (
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 py-8">
-            {messages.map((message) => (
+            {messages.map((message, index) => (
               <MessageItem
                 key={message.id}
                 message={message}
                 isStreaming={isStreaming}
                 isBusy={isBusy}
-                onEdit={message.editable ? (content) => chat.editMessage(message.id, content) : undefined}
+                onEdit={message.role === "user" && messages[index + 1]?.role === "assistant"
+                  ? (content) => chat.editMessage(message.id, content)
+                  : undefined}
               />
             ))}
             <div ref={bottomRef} />
