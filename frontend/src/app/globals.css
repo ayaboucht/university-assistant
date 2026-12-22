@@ -25,3 +25,45 @@ body {
   color: var(--foreground);
   font-family: var(--font-inter), system-ui, sans-serif;
 }
+
+@media (max-height: 760px) {
+  .auth-header {
+    padding-block: 0.625rem;
+  }
+
+  .auth-logo {
+    height: 2.5rem;
+  }
+
+  .auth-panel {
+    padding-block: clamp(1rem, 3.4dvh, 1.5rem);
+  }
+
+  .auth-panel:has([role="alert"], [role="status"]) {
+    padding-block: 1rem;
+  }
+
+  .auth-footer {
+    padding-block: 0.5rem;
+  }
+}
+
+@media (max-height: 640px) {
+  .auth-panel {
+    padding-block: 1rem;
+  }
+
+  .auth-login-icon {
+    width: 3rem;
+    height: 3rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .auth-login-subtitle {
+    margin-bottom: 1rem;
+  }
+
+  .auth-login-form {
+    gap: 0.75rem;
+  }
+}

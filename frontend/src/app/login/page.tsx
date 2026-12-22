@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   return (
     <AuthCard>
-      <div data-surface="tile" className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-linear-to-br from-emsi to-emsi-dark">
+      <div data-surface="tile" className="auth-login-icon mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-linear-to-br from-emsi to-emsi-dark">
         <svg
           width="30"
           height="30"
@@ -42,7 +42,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </svg>
       </div>
       <h1 className="text-center text-3xl font-bold text-emsi">Assistant EMSI</h1>
-      <p className="mt-2 mb-6 text-center text-muted">
+      <p className="auth-login-subtitle mt-2 mb-6 text-center text-muted">
         Ton assistant pour la vie universitaire
       </p>
       {reset === "success" && (

@@ -12,7 +12,7 @@ export function LoginForm() {
   const [state, action, pending] = useActionState(loginWithPassword, {});
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} className="auth-login-form flex flex-col gap-4">
       <div>
         <label htmlFor="login-email" className="mb-1 block text-sm font-semibold">
           Adresse académique
