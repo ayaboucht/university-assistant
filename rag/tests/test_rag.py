@@ -6,9 +6,17 @@ from emsi_rag.ingest import build_chunks, sensitive_report, split_text
 DATA = Path(__file__).parent.parent / "data"
 
 
+def _ingest_demo(service):
+    """Indexe uniquement les fichiers de démo de data/ (pas les sous-dossiers comme data/converted,
+    qui contient le vrai corpus quand on lance les tests depuis le dossier de travail)."""
+    for f in sorted(DATA.iterdir()):
+        if f.is_file() and f.suffix.lower() in (".pdf", ".txt", ".md", ".docx"):
+            service.ingest_file(f, category=DATA.name)
+
+
 def make():
     s = RagService(threshold=0.3)
-    s.ingest_folder(DATA)
+    _ingest_demo(s)
     return s
 
 
@@ -266,7 +274,7 @@ def test_vague_question_gets_a_clarifying_question_not_a_refusal():
             return "PRECISER : Pour quelle classe souhaitez-vous l'emploi du temps ?"
 
     s = RagService(llm=Clarify(), threshold=0.3)
-    s.ingest_folder(DATA)
+    _ingest_demo(s)
     r = s.ask("Quel est le planning des matières évaluées au semestre 2 ?")
     assert r.answer.startswith("Pour quelle classe") and not r.abstained and not r.is_grounded and r.sources == []
 
@@ -348,7 +356,7 @@ def test_inline_extract_mentions_are_removed_from_answer():
             return "Lundi 8 juin [Extrait 8]. Rattrapage le 1er juillet (Extrait 1, 3).\n[SOURCES: 1]"
 
     s = RagService(llm=Chatty(), threshold=0.3)
-    s.ingest_folder(DATA)
+    _ingest_demo(s)
     r = s.ask("Quelles sont les matières évaluées au semestre 2 des examens ?")
     assert "Extrait" not in r.answer and r.answer.startswith("Lundi 8 juin")
 
@@ -368,7 +376,7 @@ def test_clarification_instruction_only_for_timetable_questions():
             return "Réponse.\n[SOURCES: 1]"
 
     s = RagService(llm=Spy(), threshold=0.3)
-    s.ingest_folder(DATA)
+    _ingest_demo(s)
     s.ask("Quels ateliers sont organisés au semestre 2 des examens ?")
     assert "PRECISER" not in seen["q"] and "SOURCES" in seen["q"]
     s.ask("Quel est le planning des examens du semestre 2 ?")
@@ -380,3 +388,58 @@ def test_missing_ocr_does_not_crash_ingestion(monkeypatch):
     monkeypatch.setattr(pa, "_ocr_page", lambda *a, **k: None)
     ch, rep = pa.extract_pdf_smart(DATA / "demo_scan.pdf")
     assert rep["ocr_indisponible"] == 1 and ch == []
+
+
+def test_rest_of_the_best_page_is_given_to_the_llm_so_lists_are_complete(tmp_path):
+    """Un tableau découpé en plusieurs morceaux : les lignes éloignées de la question ne doivent pas être perdues."""
+    lignes = [f"Matière numéro {i} du semestre : coefficient {i},5" for i in range(1, 13)]
+    f = tmp_path / "Coefficients_test.md"
+    f.write_text("<!-- page 1 -->\n" + "\n".join(lignes), encoding="utf-8")
+    vues = []
+
+    class Capture:
+        def generate(self, question, passages):
+            vues.extend(passages)
+            return "ok [SOURCES: 1]"
+
+    s = RagService(top_k=2, llm=Capture(), chunk_size=60, chunk_overlap=0, threshold=-1)
+    s.ingest_file(f)
+    s.ask("Quels sont les coefficients ?")
+    texte = " ".join(vues)
+    assert all(f"numéro {i} " in texte for i in range(1, 13))
+    # et sans l'option, seuls les meilleurs morceaux sont transmis
+    vues.clear()
+    s2 = RagService(top_k=2, llm=Capture(), chunk_size=60, chunk_overlap=0, threshold=-1, expand_chars=0)
+    s2.ingest_file(f)
+    s2.ask("Quels sont les coefficients ?")
+    assert len(vues) == 2
+
+
+def test_chunk_following_a_top_hit_is_added_even_on_another_page_budget(tmp_path):
+    """Une liste commencée dans un morceau et finie dans le suivant (ex. cours IA2) ne doit pas être coupée."""
+    f = tmp_path / "Plaquette_test.md"
+    debut = "Le programme regroupe les cours suivants : Machine Learning, Vision, TALN."
+    suite = "Systèmes réactifs, Algorithmes évolutionnaires, Optimisation combinatoire."
+    remplissage = [f"Paragraphe sans rapport numéro {i} sur la vie du campus et les clubs." for i in range(30)]
+    f.write_text("<!-- page 1 -->\n" + debut + "\n" + suite + "\n" + "\n".join(remplissage), encoding="utf-8")
+    vues = []
+
+    class Capture:
+        def generate(self, question, passages):
+            vues.extend(passages)
+            return "ok [SOURCES: 1]"
+
+    s = RagService(top_k=1, llm=Capture(), chunk_size=80, chunk_overlap=0, threshold=-1, expand_chars=200)
+    s.ingest_file(f)
+    s.ask("Quel est le programme ? cours suivants Machine Learning Vision TALN")
+    assert any("Algorithmes évolutionnaires" in p for p in vues)
+
+
+def test_every_chunk_of_a_timetable_page_carries_its_class(tmp_path):
+    """Les lignes d'un emploi du temps (« Le mardi, Séance 1... ») doivent rester rattachées à leur classe."""
+    f = tmp_path / "Emplois_test.md"
+    lignes = [f"- Le mardi, Séance {i} ({i}h00 à {i}h30) : Matière numéro {i}, Salle {i}." for i in range(1, 9)]
+    f.write_text("<!-- page 1 -->\nClasse : 3ème Année (3IIR G1)\nMois de Ramadan\n" + "\n".join(lignes), encoding="utf-8")
+    chunks = build_chunks(f, size=120, overlap=0)
+    assert len(chunks) > 2
+    assert all("3IIR G1" in c.text for c in chunks)

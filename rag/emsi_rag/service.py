@@ -42,12 +42,13 @@ def _q(embedder, texts):
 
 class RagService:
     def __init__(self, embedder=None, store=None, llm=None, top_k=4, threshold=0.25, max_sources=3,
-                 chunk_size=800, chunk_overlap=120):
+                 chunk_size=800, chunk_overlap=120, expand_chars=3000):
         self.embedder = embedder or HashingEmbedder()
         self.store = store or MemoryStore()
         self.llm = llm or ExtractiveLLM()
         self.top_k, self.threshold, self.max_sources = top_k, threshold, max_sources
         self.chunk_size, self.chunk_overlap = chunk_size, chunk_overlap
+        self.expand_chars = expand_chars  # complète la page du meilleur résultat (listes, tableaux)
 
     # --- ingestion -------------------------------------------------------
     def ingest_file(self, path, category=None) -> int:
@@ -110,7 +111,40 @@ class RagService:
         qid = {t for t in qt if any(ch.isdigit() for ch in t)}
         cands = [(c, s) for c, s in pool if s >= self.threshold - 0.1]
         cands.sort(key=lambda it: self._hybrid(qt, qid, it[0], it[1]), reverse=True)
-        return cands[: self.top_k]
+        best = cands[: self.top_k]
+        return best + self._rest_of_page(best, qvec)
+
+    def _rest_of_page(self, hits, qvec):
+        """Un tableau ou une liste est coupé en plusieurs morceaux : si le meilleur résultat est dans une page,
+        on ajoute les autres morceaux de cette page (les plus proches d'abord, dans une limite de caractères)
+        pour que la réponse ne perde pas de lignes (ex. 2 coefficients sur 14 oubliés)."""
+        chunks, vecs = getattr(self.store, "chunks", None), getattr(self.store, "vecs", None)
+        if not hits or not self.expand_chars or not chunks or vecs is None or not vecs.size:
+            return []
+        top = hits[0][0]
+        taken = {id(c) for c, _ in hits}
+        pos = {id(c): i for i, c in enumerate(chunks)}
+        # 1) le morceau qui SUIT chacun des 3 meilleurs : une liste commencée dans un morceau continue dans le suivant
+        nxt = []
+        for c, _ in hits[:3]:
+            i = pos.get(id(c))
+            if i is not None and i + 1 < len(chunks):
+                n = chunks[i + 1]
+                if n.document_name == c.document_name and n.page == c.page and id(n) not in taken:
+                    taken.add(id(n))
+                    nxt.append((i + 1, n, float(vecs[i + 1] @ qvec)))
+        # 2) le reste de la page du meilleur résultat, les plus proches d'abord
+        extra = [(i, c, float(vecs[i] @ qvec)) for i, c in enumerate(chunks)
+                 if c.document_name == top.document_name and c.page == top.page and id(c) not in taken]
+        extra.sort(key=lambda t: -t[2])
+        kept, used = [], 0
+        for i, c, sc in nxt + extra:
+            if used + len(c.text) > self.expand_chars:
+                continue
+            kept.append((i, c, sc))
+            used += len(c.text)
+        kept.sort(key=lambda t: t[0])  # ordre du document
+        return [(c, sc) for _, c, sc in kept]
 
     def ask(self, question: str) -> RagAnswer:
         hits = self.retrieve(question)

@@ -30,6 +30,9 @@ Règles strictes :
 - Recopie fidèlement TOUT le texte en français (ou la langue du document). N'invente rien, ne résume pas.
 - Pour chaque TABLEAU : écris une phrase complète par ligne, avec le titre/contexte de la page et les en-têtes
   de colonnes. Si une cellule est fusionnée (jour, classe...), répète sa valeur sur chaque ligne concernée.
+- Emploi du temps (jours en lignes, séances en colonnes) : une matière dans une case fusionnée sur PLUSIEURS séances
+  doit être écrite pour CHAQUE séance qu'elle couvre (ex. Modèles Statistiques sur les séances 3 et 4 : écris-la aux
+  deux séances, ou indique ses horaires de début et de fin). Une case vide = « pas de cours ».
   Exemple : "Planning des examens 4IIR CIR S2 : le mercredi 3 juin 2026, examen de Systèmes distribués de 17h00 à 19h00."
 - Recopie exactement les dates, horaires, nombres, noms de salles. Si un chiffre est illisible, écris [illisible].
 - Ignore les logos, numéros de page et décorations.
@@ -112,9 +115,9 @@ def raw_pdf_text(pdf: Path, page_no: int) -> str:
         return (PdfReader(str(pdf)).pages[page_no - 1].extract_text() or "").strip()
 
 
-def convert_pdf(pdf: Path, out: Path, api_key: str, pause: float = 4.0) -> int:
+def convert_pdf(pdf: Path, out: Path, api_key: str, pause: float = 4.0, dpi: int = 150) -> int:
     parts = []
-    for n, jpeg in enumerate(page_images(pdf), start=1):
+    for n, jpeg in enumerate(page_images(pdf, dpi=dpi), start=1):
         text = call_gemini(jpeg, api_key)
         if "TRONQUÉE : RECITATION" in text:
             raw = raw_pdf_text(pdf, n)
@@ -134,6 +137,7 @@ def main():
     ap.add_argument("--include-nominative", action="store_true")
     ap.add_argument("--force", action="store_true", help="reconvertir même si le .md existe")
     ap.add_argument("--only", default="", help="ne traiter que les PDF dont le nom contient ce texte (plusieurs : a|b|c)")
+    ap.add_argument("--dpi", type=int, default=150, help="résolution de lecture des pages (250 pour les petits tableaux)")
     a = ap.parse_args()
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
@@ -149,7 +153,7 @@ def main():
             print(f"! IGNORÉ (liste nominative, à valider avec Aabla) : {pdf.name}")
         else:
             print(f"> {pdf.name} ...", flush=True)
-            print(f"  {convert_pdf(pdf, out, key)} pages -> {out}")
+            print(f"  {convert_pdf(pdf, out, key, dpi=a.dpi)} pages -> {out}")
 
 
 if __name__ == "__main__":

@@ -108,7 +108,13 @@ def build_chunks(
         text = clean(raw)
         if mask_secrets:
             text = redact_secrets(text)
+        # En-tête de contexte : sur un emploi du temps, les lignes d'un même tableau (« Le mardi, Séance 1... »)
+        # ne disent pas de quelle classe il s'agit ; la ligne « Classe : ... » n'est que dans le 1er morceau.
+        m = re.search(r"(?im)^\s*classe\s*:\s*(.{5,140}?)\s*$", text)
+        ctx = f"[Classe : {m.group(1)}] " if m else ""
         for piece in split_text(text, size, overlap):
             if len(piece) >= 30:
+                if ctx and m.group(1)[:40] not in piece:
+                    piece = ctx + piece
                 chunks.append(Chunk(document_name=name, page=page, text=piece, category=category))
     return chunks
