@@ -1,0 +1,27 @@
+question,ground_truth,expected_document,type
+"Quel est le coefficient du module Déploiement d’applications intelligentes en 5IIR semestre 1 ?","Le coefficient est 2","Coefficients_5IIR-IADATA-s1.pdf",couverte
+"Quand et ou aura lieu l'atelier de correction de CV pour le groupe 5 IADATA ?","L'atelier aura lieu le Mercredi 4 Mars à 10h30 au Career Center - EMSI Guéliz","Ateliers CV - S2 26.pdf",couverte
+"Quels sont les débouchés du Master MIAGE IA2 ?","Les débouchés sont Ingénieur R&D, Chef de projet informatique, Consultant en data et IA, et Responsable fonctionnel.","Plaquette-IA2-EMSI-2026-2027.pdf",couverte
+"Quel est le tarif du parking souterrain ?","Information absente du corpus, le chatbot doit refuser de répondre.",,"sans_reponse"
+"Quels sont les objectifs de la formation MIAGE IA2 ?","L'objectif de la formation est de former des informaticiens capables de mettre en œuvre de manière très 
+concrète les différentes techniques issues de l’IA. 
+A l’issue de cette formation, ils seront capables de : 
+• Décider si une problématique relève d’une technique  d’IA, 
+• Connaître les limites et contraintes associées à chaque techniquee d’IA, 
+• Développer une application d’IA en s’appuyant sur les librairies ou services cloud existants","Plaquette-IA2-EMSI-2026-2027.pdf",couverte
+"Peut-on entrer en salle d'examen avec un retard ?","Aucun étudiant ne sera admis en classe d’Examen après un retard de plus d’un quart d’heure sauf en cas de force majeure signalée à la Direction.","Directives des Examens.pdf",couverte
+"Quelle est la sanction en cas de fraude à l'examen ?","Toute fraude ou tentative de fraude dûment constatée est sanctionnée par la nullité de l’épreuve, que la faute soit imputable à celui qui reçoit ou à celui qui communique l’information.","Directives des Examens.pdf",couverte
+"Quand est le rattrapage de Gestion de Projet en 4IIR CIR ?","Information absente du corpus, le chatbot doit refuser de répondre.",,"sans_reponse"
+"Quels sont les débouchés du master MBDS ?"," Les débouchés du master MBDS sont :
+• Développeur (Front end, Back-end, Full-stack, 
+Mobile)
+• Chef de projets informatiques
+• Architecte logiciel
+• Data Engineer / Data Analyst
+• Data Architect 
+• Ingénieur DevOps / Cloud","Plaquette-MBDS-EMSI-2026-2027.pdf",couverte
+"Comment accèder à la plateforme cross knowledge ?","Pour accéder à la plateforme CrossKnowledge, suivez la procédure suivante :
+1. Accédez au site de la plateforme à l'adresse : `https://honoris-onlineacademy.eu.crossknowledge.com/interfaces/login.php`
+2. Utilisez les informations d'identification suivantes :
+   - Nom d'utilisateur : Votre adresse email institutionnelle
+   - Mot de passe : `Honorisenligne2026!`","Guide CrossKnowledge VF.pdf",couverte
