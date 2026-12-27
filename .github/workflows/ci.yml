@@ -82,13 +82,116 @@ jobs:
         env:
           JWT_SECRET: ci-validation-secret-placeholder
         run: docker compose config > /dev/null
+  performance-tests:
+    name: Performance — JMeter & Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
 
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/performance-jmeter'))
+
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_MODEL: gemini-3.5-flash-lite
+      RAG_ENABLED: "true"
+      RAG_EMBEDDER: sentence_transformer
+      RAG_EMBEDDING_MODEL: intfloat/multilingual-e5-small
+      RAG_THRESHOLD: "0.65"
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer JMeter
+        run: |
+          curl -fsSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz -o jmeter.tgz
+          tar -xzf jmeter.tgz
+          echo "$PWD/apache-jmeter-5.6.3/bin" >> "$GITHUB_PATH"
+
+      - name: Préparer les identifiants temporaires
+        run: |
+          test -n "$GEMINI_API_KEY"
+
+          for name in JWT_SECRET CI_ADMIN_PASSWORD CI_STUDENT_PASSWORD; do
+            value=$(python -c "import secrets; print(secrets.token_hex(32))")
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Démarrer le backend et PostgreSQL
+        run: |
+          docker compose up -d --build --wait --wait-timeout 180 postgres backend
+
+      - name: Créer les comptes de test
+        run: |
+          docker compose exec -T \
+            -e CI_ADMIN_PASSWORD="$CI_ADMIN_PASSWORD" \
+            -e CI_STUDENT_PASSWORD="$CI_STUDENT_PASSWORD" \
+            backend python - < performance/prepare_ci.py
+
+      - name: Importer et indexer le corpus
+        run: |
+          TOKEN=$(curl -fsS \
+            -X POST http://localhost:8000/auth/login \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg email "ci-admin@emsi-edu.ma" --arg password "$CI_ADMIN_PASSWORD" '{email:$email,password:$password}')" \
+            | jq -er '.access_token')
+
+          echo "::add-mask::$TOKEN"
+
+          curl -fsS --max-time 300 \
+            -X POST http://localhost:8000/documents \
+            -H "Authorization: Bearer $TOKEN" \
+            -F "file=@data/raw/original_files/pedagogie/Directives des Examens.pdf" \
+            | jq -e '.status == "indexed" and .is_active == true'
+
+      - name: Préparer les identifiants JMeter
+        run: |
+          umask 077
+          printf 'email,password\nci-student@emsi-edu.ma,%s\n' "$CI_STUDENT_PASSWORD" > "$RUNNER_TEMP/users.csv"
+
+      - name: Exécuter le test de charge JMeter
+        run: |
+          jmeter -n \
+            -t performance/test_ci.jmx \
+            -Jcredentials_file="$RUNNER_TEMP/users.csv" \
+            -l results.jtl \
+            -e -o jmeter-report
+
+      - name: Vérifier les seuils de performance
+        run: |
+          python performance/check_results_manuel.py results.jtl --users 20 --loops 10
+
+      - name: Sauvegarder les résultats JMeter
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultats-performance
+          path: |
+            results.jtl
+            jmeter-report/
+
+      - name: Arrêter les services de test
+        if: always()
+        run: docker compose down -v
   deploy:
     name: CD — Déploiement sur Azure VM
     needs:
       - backend-quality-and-tests
       - frontend-lint-and-build
       - docker-compose-validate
+      - performance-tests
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
