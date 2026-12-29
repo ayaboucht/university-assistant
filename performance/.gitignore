@@ -1,0 +1,7 @@
+results/
+*.jtl
+*.log
+jmeter-report/
+
+users.csv
+jmeter-emsi-test.csv
