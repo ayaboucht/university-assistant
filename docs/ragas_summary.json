@@ -1,0 +1,29 @@
+{
+  "total_questions": 10,
+  "covered_questions": 8,
+  "out_of_corpus_questions": 2,
+  "abstention_accuracy": 1.0,
+  "ragas_scores": {
+    "faithfulness": 0.9167,
+    "answer_relevancy": 0.954,
+    "context_precision": 0.7344,
+    "context_recall": 1.0
+  },
+  "expected_document_hit_rate": 1.0,
+  "abstention_details": [
+    {
+      "question": "Quel est le tarif du parking souterrain ?",
+      "abstained": true,
+      "is_grounded": false,
+      "answer": "Je n'ai pas trouvé cette information dans les documents de l'EMSI dont je dispose. Je vous conseille de contacter l'administration.",
+      "passed": true
+    },
+    {
+      "question": "Quand est le rattrapage de Gestion de Projet en 4IIR CIR ?",
+      "abstained": true,
+      "is_grounded": false,
+      "answer": "Je n'ai pas trouvé cette information dans les documents de l'EMSI dont je dispose. Je vous conseille de contacter l'administration.",
+      "passed": true
+    }
+  ]
+}
