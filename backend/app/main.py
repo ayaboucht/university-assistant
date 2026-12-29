@@ -27,6 +27,7 @@ from .errors import (
     unexpected_error_handler,
     validation_error_handler,
 )
+from .metrics import install_metrics
 from .microsoft import router as microsoft_router
 from .password_recovery import router as password_recovery_router
 from .registration import router as registration_router
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = config
     application.state.database_engine = engine
+    metrics = install_metrics(application, config)
     application.add_exception_handler(ApiError, api_error_handler)
     application.add_exception_handler(StarletteHTTPException, http_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
@@ -93,12 +95,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> HealthResponse:
         """Vérifie qu’une requête simple aboutit auprès de PostgreSQL."""
         if engine is None:
+            metrics.database_up.set(0)
             raise database_unavailable()
         try:
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
         except SQLAlchemyError as error:
+            metrics.database_up.set(0)
             raise database_unavailable() from error
+        metrics.database_up.set(1)
         return HealthResponse()
 
     return application

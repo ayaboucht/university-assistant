@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
     llm_model: str = "gemini-3.5-flash-lite"
+    metrics_enabled: bool = True
+    metrics_token: SecretStr | None = None
 
     @property
     def dev_login_available(self) -> bool:
