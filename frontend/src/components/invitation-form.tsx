@@ -10,7 +10,13 @@ const INPUT_STYLE =
 const PANEL_STYLE =
   "flex min-w-0 flex-col gap-3 rounded-2xl border border-emerald-100 bg-white p-[clamp(0.75rem,2dvh,1.25rem)]";
 
-export function InvitationForm({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+export function InvitationForm({
+  isSuperAdmin,
+  initialEmail,
+}: {
+  isSuperAdmin: boolean;
+  initialEmail?: string;
+}) {
   const [state, action, pending] = useActionState(createInvitation, {});
 
   return (
@@ -39,11 +45,12 @@ export function InvitationForm({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             Adresse académique
           </label>
           <input
+            key={initialEmail ?? ""}
             id="invite-email"
             data-surface="inset"
             name="email"
             type="email"
-            defaultValue={state.email}
+            defaultValue={state.email ?? initialEmail ?? ""}
             className={INPUT_STYLE}
             required
           />

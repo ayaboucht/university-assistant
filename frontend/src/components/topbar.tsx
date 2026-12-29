@@ -4,6 +4,7 @@ import { Files, KeyRound, MessageSquare, PanelLeft, Settings, User, UsersRound }
 import type { LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 
+import { AccessRequestBell } from "@/components/access-request-bell";
 import { UserMenu } from "@/components/user-menu";
 import type { Session } from "@/lib/auth-shared";
 
@@ -42,7 +43,10 @@ export function Topbar({ session, isSidebarOpen, onToggleSidebar }: TopbarProps)
         {PageIcon && <PageIcon size={16} className="hidden shrink-0 text-emsi sm:block" aria-hidden="true" />}
         <h2 className="shrink-0 text-sm font-bold text-emsi-dark">{title}</h2>
       </div>
-      <UserMenu session={session} />
+      <div className="flex items-center gap-2">
+        {session.role === "admin" && <AccessRequestBell />}
+        <UserMenu session={session} />
+      </div>
     </header>
   );
 }
