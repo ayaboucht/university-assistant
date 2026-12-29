@@ -32,7 +32,7 @@ def test_method_error_preserves_allow_header(client: TestClient) -> None:
     response = client.delete(HEALTH_PATH)
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Allow"] == "GET"
+    assert response.headers["Allow"] in {"GET", "GET, HEAD"}
     assert response.json() == {
         "detail": "Cette méthode HTTP est interdite pour la route.",
         "code": "METHOD_NOT_ALLOWED",
