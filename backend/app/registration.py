@@ -8,7 +8,7 @@ from secrets import token_urlsafe
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -20,6 +20,7 @@ from .config import Settings
 from .db import get_db
 from .dependencies import get_settings, require_admin, require_super_admin
 from .errors import ApiError, ErrorResponse
+from .excel_import import parse_students_file
 from .local_accounts import ExistingAccountError, create_local_account
 from .models import User, UserRole, account_access_requests, password_reset_requests
 from .passwords import hash_password
@@ -60,6 +61,30 @@ class InvitedUserResponse(BaseModel):
     role: UserRole
     created_at: datetime
     can_resend_credentials: bool
+
+
+class AccessRequestItem(BaseModel):
+    """Demande d’accès en attente de traitement par un administrateur."""
+
+    email: str
+    requested_at: datetime
+
+
+class BulkImportError(BaseModel):
+    """Erreur rencontrée sur une ligne lors d’un import Excel."""
+
+    row: int
+    email: str
+    detail: str
+
+
+class BulkImportResponse(BaseModel):
+    """Résumé d’un import en masse de comptes étudiants."""
+
+    created: int
+    skipped: int
+    errors: list[BulkImportError]
+    created_emails: list[str]
 
 
 def academic_address(email: str, settings: Settings) -> str:
@@ -184,6 +209,11 @@ def invite_user(
     user = session.get_one(User, user_id)
     profile = InvitedUserResponse.model_validate(user)
     send_credentials(settings, sender, recipient, password, user.role)
+    session.execute(
+        delete(account_access_requests).where(
+            account_access_requests.c.email == recipient.addr_spec
+        )
+    )
     session.commit()
     response.headers["Cache-Control"] = "no-store"
     return profile
@@ -304,3 +334,151 @@ def promote_user(
     profile = UserResponse.model_validate(user)
     session.commit()
     return profile
+
+
+@router.get(
+    "/admin/users/access-requests",
+    tags=["admin"],
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+    },
+)
+def list_access_requests(
+    response: Response,
+    session: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> list[AccessRequestItem]:
+    """Liste les demandes d’accès en attente (sans compte existant)."""
+    query = (
+        select(
+            account_access_requests.c.email,
+            account_access_requests.c.requested_at,
+        )
+        .where(~account_access_requests.c.email.in_(select(User.email)))
+        .order_by(account_access_requests.c.requested_at.desc())
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return [
+        AccessRequestItem(email=row.email, requested_at=row.requested_at)
+        for row in session.execute(query)
+    ]
+
+
+@router.delete(
+    "/admin/users/access-requests",
+    status_code=HTTPStatus.NO_CONTENT,
+    tags=["admin"],
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+    },
+)
+def dismiss_access_request(
+    email: str,
+    session: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+) -> Response:
+    """Supprime une demande d’accès de la liste des notifications."""
+    session.execute(
+        delete(account_access_requests).where(
+            account_access_requests.c.email == email.strip().lower()
+        )
+    )
+    session.commit()
+    return Response(status_code=HTTPStatus.NO_CONTENT)
+
+
+@router.post(
+    "/admin/users/import",
+    tags=["admin"],
+    responses={
+        HTTPStatus.UNAUTHORIZED: {"model": ErrorResponse},
+        HTTPStatus.FORBIDDEN: {"model": ErrorResponse},
+        HTTPStatus.UNPROCESSABLE_ENTITY: {"model": ErrorResponse},
+        HTTPStatus.SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+    },
+)
+async def import_students(
+    response: Response,
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_db)],
+    _admin: Annotated[User, Depends(require_admin)],
+    file: Annotated[UploadFile, File()],
+) -> BulkImportResponse:
+    """Importe un fichier Excel/CSV d’étudiants et envoie leurs identifiants."""
+    content = await file.read()
+    try:
+        rows = parse_students_file(file.filename or "", content)
+    except ValueError as error:
+        raise ApiError(
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            str(error),
+            "INVALID_IMPORT_FILE",
+        ) from error
+
+    sender = mail_sender(settings)
+    created_emails: list[str] = []
+    skipped = 0
+    errors: list[BulkImportError] = []
+    seen_in_batch: set[str] = set()
+
+    for row in rows:
+        try:
+            recipient = academic_recipient(row.email, settings)
+        except ApiError as error:
+            errors.append(
+                BulkImportError(row=row.row_number, email=row.email, detail=str(error))
+            )
+            continue
+
+        address = recipient.addr_spec
+        if address in seen_in_batch:
+            skipped += 1
+            continue
+        seen_in_batch.add(address)
+
+        password = token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+        try:
+            with session.begin_nested():
+                create_local_account(
+                    session,
+                    settings,
+                    email=address,
+                    password=password,
+                    role=UserRole.STUDENT,
+                    invited=True,
+                    name=row.name,
+                )
+                send_credentials(
+                    settings, sender, recipient, password, UserRole.STUDENT
+                )
+                session.execute(
+                    delete(account_access_requests).where(
+                        account_access_requests.c.email == address
+                    )
+                )
+        except ExistingAccountError:
+            skipped += 1
+            continue
+        except (ApiError, MessageError) as error:
+            detail = (
+                str(error)
+                if isinstance(error, ApiError)
+                else "Impossible d’envoyer l’e-mail."
+            )
+            errors.append(
+                BulkImportError(row=row.row_number, email=address, detail=detail)
+            )
+            continue
+
+        created_emails.append(address)
+
+    session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return BulkImportResponse(
+        created=len(created_emails),
+        skipped=skipped,
+        errors=errors,
+        created_emails=created_emails,
+    )

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AccountsHistory, type ManagedAccount } from "@/components/accounts-history";
+import { ExcelImportForm } from "@/components/excel-import-form";
 import { InvitationForm } from "@/components/invitation-form";
 import { fetchBackend } from "@/lib/api";
 import { errorMessage, readApiResponse } from "@/lib/api-response";
@@ -38,18 +39,24 @@ async function loadHistory(token: string) {
   }
 }
 
-export default async function AdminAccountsPage() {
+export default async function AdminAccountsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ email?: string }>;
+}) {
   const session = await getSession();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (session?.role !== "admin" || !token) {
     redirect("/chat");
   }
+  const { email } = await searchParams;
   const history = await loadHistory(token);
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] w-full max-w-6xl flex-col justify-center gap-[clamp(0.5rem,2dvh,1.25rem)] px-4 py-[clamp(0.5rem,2dvh,1.25rem)] sm:px-6">
       <h1 className="text-center text-2xl font-bold text-emsi sm:text-3xl">Comptes</h1>
-      <InvitationForm isSuperAdmin={session.isSuperAdmin} />
+      <InvitationForm isSuperAdmin={session.isSuperAdmin} initialEmail={email} />
+      <ExcelImportForm />
       <AccountsHistory {...history} currentEmail={session.email} isSuperAdmin={session.isSuperAdmin} />
     </div>
   );
